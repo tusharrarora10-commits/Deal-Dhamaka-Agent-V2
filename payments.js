@@ -80,7 +80,28 @@ $("paymentQueue").querySelectorAll("[data-pay-select]").forEach(e=>e.onchange=()
   const text=norm([g.contact?.name,...g.items.map(x=>x.brandName||x.productName||"")].join(" "));
   return (!dateFilter||day===dateFilter)&&(!contactFilter||String(g.contactId)===contactFilter)&&(!query||text.includes(query));
  });
+ renderLatestPaidReceipt();
  renderPaidHistory(groups);
+}
+function renderLatestPaidReceipt(){
+ const box=$("latestPaidReceipt");if(!box)return;
+ const latest=receiptGroups()[0];
+ if(!latest){box.innerHTML='<p class="hint">No completed payments yet. Your latest receipt will appear here after a payment is marked paid.</p>';return;}
+ const calc=paymentBreakdown(latest.items);
+ const paidAt=new Date(latest.paidAt||latest.items[0]?.paidAt||Date.now());
+ const stamp=paidAt.toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"})+" · "+paidAt.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",hour12:true});
+ const orderDates=[...new Set(latest.items.map(x=>normalizeOrderDate(x.orderDate)).filter(Boolean))];
+ const orderText=orderDates.length===1?dateLabel(orderDates[0]):orderDates.length?orderDates.map(dateLabel).join(" · "):"Not provided";
+ const lines=latest.items.map(x=>`<div class="latest-paid-line"><span>${esc(x.brandName||x.productName||"Brand")}</span><b>${money(x.amount)}</b></div>`).join("");
+ box.innerHTML=`<div class="item latest-paid-card">
+  <div class="latest-paid-top"><div><b>${esc(latest.contact.name)}</b><small>Latest payment · ${esc(stamp)}</small></div><span class="latest-paid-status">PAID</span></div>
+  <div class="latest-paid-meta"><span>Order date</span><b>${esc(orderText)}</b></div>
+  ${lines}
+  <div class="latest-paid-total"><span>Net amount paid</span><strong>${money(calc.net)}</strong></div>
+  <button class="primary full" type="button" data-share-latest-receipt="${esc(latest.batchKey)}">Share latest receipt</button>
+ </div>`;
+ const btn=box.querySelector("[data-share-latest-receipt]");
+ if(btn)btn.onclick=()=>shareReceipt(btn.dataset.shareLatestReceipt);
 }
 function renderPaidHistory(groups){
  const box=$("paymentReceipts");if(!box)return;

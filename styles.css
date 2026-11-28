@@ -745,3 +745,22 @@ input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--gold
 #receiptTemplateSelect{width:100%;min-height:48px;font-weight:700}
 #paid-history .paid-receipt-card .sectionhead{align-items:center;gap:10px}
 #paid-history .paid-receipt-card .sectionhead span{font-size:11px;letter-spacing:1.5px;color:#d8c394;font-weight:800}
+
+
+/* Latest paid receipt directly below the Finance payment queue */
+.latest-paid-receipt-wrap{
+ margin-top:22px;padding-top:20px;border-top:1px solid rgba(150,166,190,.2);
+}
+.latest-paid-card{padding:18px!important;margin:0!important;border:1px solid rgba(198,174,123,.34)!important;background:linear-gradient(145deg,rgba(28,34,49,.98),rgba(17,24,39,.98))!important}
+.latest-paid-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:16px}
+.latest-paid-top>div{display:grid;gap:5px}
+.latest-paid-top b{font-size:17px;color:#f3f5fb}
+.latest-paid-top small{color:#aebbd0}
+.latest-paid-status{font-size:10px;font-weight:900;letter-spacing:1.5px;color:#8de0b5;border:1px solid rgba(91,206,148,.35);background:rgba(42,164,105,.12);border-radius:20px;padding:6px 9px}
+.latest-paid-meta{display:flex;justify-content:space-between;gap:10px;padding:10px 0;color:#aebbd0;font-size:13px}
+.latest-paid-meta b{color:#e5eaf4;text-align:right}
+.latest-paid-line{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid rgba(150,166,190,.16);color:#dbe2ef}
+.latest-paid-line b{color:#f4f5fa;white-space:nowrap}
+.latest-paid-total{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:14px 0 17px;padding:13px;border-radius:13px;background:rgba(198,174,123,.10);border:1px solid rgba(198,174,123,.24);color:#ddcca5}
+.latest-paid-total strong{font-size:22px;color:#f5e8c9}
+.latest-paid-card button{min-height:48px}
