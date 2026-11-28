@@ -744,6 +744,3 @@ input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--gold
 #paymentReceipts{display:none!important}
 #paymentReceiptStyle{min-width:190px}
 .payment-row-info small{display:block}
-
-.receipt-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
-.receipt-actions button{flex:1 1 190px}
