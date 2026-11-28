@@ -24,6 +24,7 @@ function dateLabel(value){
 
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let selected=new Set();
+let selectedContactFilters=new Set();
 function data(){try{return JSON.parse(localStorage.getItem(DATA_KEY)||"{}")}catch(_){return {}}}
 function rows(){return (data().activity||[]).filter(a=>a?.type==="dd_payment"&&a.payment).map(a=>a.payment)}
 function contacts(){return data().contacts||[]}
@@ -34,16 +35,19 @@ function persist(list){
  window.dispatchEvent(new Event("deal-dhamaka-data-updated"));
 }
 function renderPaymentContactOptions(options){
- const input=$("paymentContactSearch"),list=$("paymentContactOptions"),select=$("paymentContactFilter");
- if(!input||!list||!select)return;
- const q=norm(input.value),current=select.value;
- const matches=options.filter(([id,name])=>!q||norm(name).includes(q));
- list.innerHTML=`<button type="button" class="payment-contact-option ${!current?"selected":""}" data-contact-filter="">All contacts</button>`+
-  (matches.length?matches.map(([id,name])=>`<button type="button" class="payment-contact-option ${current===id?"selected":""}" data-contact-filter="${esc(id)}">${esc(name)}</button>`).join(""):'<div class="payment-contact-empty">No matching contacts</div>');
- list.querySelectorAll("[data-contact-filter]").forEach(btn=>btn.onclick=()=>{
-  select.value=btn.dataset.contactFilter;
-  input.value=btn.dataset.contactFilter?(options.find(x=>x[0]===btn.dataset.contactFilter)?.[1]||""):"";
-  list.hidden=true;render();
+ const list=$("paymentContactOptions"),select=$("paymentContactFilter"),toggle=$("paymentContactToggle");
+ if(!list||!select||!toggle)return;
+ const allSelected=selectedContactFilters.size===0;
+ toggle.innerHTML=`${allSelected?"All contacts":`${selectedContactFilters.size} contacts selected`} <span>${list.hidden?"⌄":"⌃"}</span>`;
+ list.innerHTML=`<label class="payment-contact-option payment-contact-all"><input type="checkbox" data-contact-all ${allSelected?"checked":""}> <b>All contacts</b></label>`+
+  (options.length?options.map(([id,name])=>`<label class="payment-contact-option"><input type="checkbox" data-contact-filter="${esc(id)}" ${selectedContactFilters.has(String(id))?"checked":""}> <span>${esc(name)}</span></label>`).join(""):'<div class="payment-contact-empty">No contacts available</div>');
+ const allBox=list.querySelector("[data-contact-all]");
+ allBox.onchange=()=>{selectedContactFilters.clear();select.value="";render();};
+ list.querySelectorAll("[data-contact-filter]").forEach(box=>box.onchange=()=>{
+  const id=String(box.dataset.contactFilter);
+  if(box.checked)selectedContactFilters.add(id);else selectedContactFilters.delete(id);
+  select.value=selectedContactFilters.size===1?[...selectedContactFilters][0]:"";
+  render();
  });
 }
 function render(){
@@ -60,18 +64,17 @@ function render(){
  if($("paymentNetPayable"))$("paymentNetPayable").textContent=money(pb.net);
  $("paymentUnmatchedCount").textContent=all.filter(x=>!x.contactId).length;
  const contactSelect=$("paymentContactFilter");if(contactSelect){
-  const current=contactSelect.value;
   const options=[...new Map(all.filter(x=>x.contactId).map(x=>[String(x.contactId),x.contactName])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
+  const validIds=new Set(options.map(x=>x[0]));
+  selectedContactFilters=new Set([...selectedContactFilters].filter(id=>validIds.has(id)));
   contactSelect.innerHTML='<option value="">All contacts</option>'+options.map(([id,name])=>`<option value="${esc(id)}">${esc(name)}</option>`).join("");
-  contactSelect.value=current;
-  const search=$("paymentContactSearch");
-  if(search&&!search.matches(":focus"))search.value=current?(options.find(x=>x[0]===current)?.[1]||""):"";
+  contactSelect.value=selectedContactFilters.size===1?[...selectedContactFilters][0]:"";
   renderPaymentContactOptions(options);
  }
  const list=all.filter(x=>{
   const match=filter==="all"||(filter==="pending"&&x.status!=="Paid")||(filter==="paid"&&x.status==="Paid")||(filter==="unmatched"&&!x.contactId);
   const day=String(x.paidAt||x.importedAt||"").slice(0,10);
-  return match&&(!query||norm([x.contactName,x.brandName,x.productName,x.remarks].join(" ")).includes(query))&&(!dateFilter||day===dateFilter)&&(!contactFilter||String(x.contactId)===contactFilter);
+  return match&&(!query||norm([x.contactName,x.brandName,x.productName,x.remarks].join(" ")).includes(query))&&(!dateFilter||day===dateFilter)&&(selectedContactFilters.size===0||selectedContactFilters.has(String(x.contactId)));
  });
  $("paymentQueue").innerHTML=list.length?list.map(x=>{
   const dt=new Date(x.paidAt||x.importedAt||Date.now()),date=dt.toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"});
@@ -99,7 +102,7 @@ $("paymentQueue").querySelectorAll("[data-pay-select]").forEach(e=>e.onchange=()
  const groups=receiptGroups().filter(g=>{
   const day=String(g.paidAt||"").slice(0,10);
   const text=norm([g.contact?.name,...g.items.map(x=>x.brandName||x.productName||"")].join(" "));
-  return (!dateFilter||day===dateFilter)&&(!contactFilter||String(g.contactId)===contactFilter)&&(!query||text.includes(query));
+  return (!dateFilter||day===dateFilter)&&(selectedContactFilters.size===0||selectedContactFilters.has(String(g.contactId)))&&(!query||text.includes(query));
  });
  renderLatestPaidReceipt();
  renderPaidHistory(groups);
@@ -307,11 +310,19 @@ document.addEventListener("DOMContentLoaded",()=>{
  $("paymentSearch").addEventListener("input",render);
  $("paymentDateFilter")?.addEventListener("change",render);
  $("paymentContactFilter")?.addEventListener("change",render);
- const contactSearch=$("paymentContactSearch"),contactOptions=$("paymentContactOptions");
- contactSearch?.addEventListener("focus",()=>{const opts=[...$("paymentContactFilter").options].slice(1).map(o=>[o.value,o.textContent]);renderPaymentContactOptions(opts);contactOptions.hidden=false;});
- contactSearch?.addEventListener("input",()=>{const opts=[...$("paymentContactFilter").options].slice(1).map(o=>[o.value,o.textContent]);renderPaymentContactOptions(opts);contactOptions.hidden=false;});
- document.addEventListener("pointerdown",e=>{if(!e.target.closest(".payment-contact-picker")&&contactOptions)contactOptions.hidden=true;});
- contactSearch?.addEventListener("keydown",e=>{if(e.key==="Escape")contactOptions.hidden=true;});
+ const contactToggle=$("paymentContactToggle"),contactOptions=$("paymentContactOptions");
+ contactToggle?.addEventListener("click",()=>{
+  contactOptions.hidden=!contactOptions.hidden;
+  contactToggle.setAttribute("aria-expanded",String(!contactOptions.hidden));
+  const opts=[...$("paymentContactFilter").options].slice(1).map(o=>[o.value,o.textContent]);
+  renderPaymentContactOptions(opts);
+ });
+ document.addEventListener("pointerdown",e=>{
+  if(!e.target.closest(".payment-contact-picker")&&contactOptions){
+   contactOptions.hidden=true;
+   contactToggle?.setAttribute("aria-expanded","false");
+  }
+ });
  $("paymentChargeMaster")?.addEventListener("change",e=>{const checked=e.target.checked;persist(rows().map(x=>x.status!=="Paid"?{...x,chargeEnabled:checked}:x));render();});
  const actionRow=document.createElement("div");actionRow.className="payment-bulk-actions";
  const b=document.createElement("button");b.id="paySelectedBtn";b.className="primary full";b.type="button";b.textContent="Pay selected with CRED (same contact)";b.addEventListener("click",()=>pay([...selected],"cred"));

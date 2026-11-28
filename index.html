@@ -290,11 +290,12 @@
       <select id="paymentFilter" aria-label="Filter payments"><option value="all">All</option><option value="pending">Pending</option><option value="paid">Paid</option><option value="unmatched">Unmatched</option></select>
     </div>
     <input id="paymentSearch" type="search" placeholder="Search contact or brand" aria-label="Search payment queue">
-    <div class="payment-filter-row"><label>Date <input id="paymentDateFilter" type="date"></label><label class="payment-contact-picker">Contact
-      <input id="paymentContactSearch" type="search" placeholder="All contacts" autocomplete="off" aria-label="Search payment contacts">
+    <div class="payment-filter-row"><label>Date <input id="paymentDateFilter" type="date"></label><div class="payment-contact-picker">
+      <span class="payment-contact-label">Contact</span>
+      <button id="paymentContactToggle" class="payment-contact-toggle" type="button" aria-expanded="false">All contacts <span>⌄</span></button>
       <select id="paymentContactFilter" aria-label="Contact filter" hidden><option value="">All contacts</option></select>
       <div id="paymentContactOptions" class="payment-contact-options" hidden></div>
-    </label></div>
+    </div></div>
     <div id="paymentQueue"></div>
     <div class="latest-paid-receipt-wrap">
       <div class="sectionhead"><div><h3>Latest paid receipt</h3><p class="hint">Your most recent completed payment, ready to share.</p></div></div>

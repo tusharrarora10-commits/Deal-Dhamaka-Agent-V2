@@ -789,3 +789,38 @@ input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--gold
 .payment-contact-empty{padding:12px;color:#aebbd0;font-size:13px}
 .payment-filter-row{align-items:start}
 .payment-contact-picker{grid-column:auto}
+
+
+/* Multi-contact checklist matching the previous iOS list, with tick boxes */
+.payment-contact-picker{position:relative;display:block;min-width:0}
+.payment-contact-label{display:block;font-weight:750;margin-bottom:7px}
+.payment-contact-toggle{
+ width:100%;min-height:48px;display:flex;align-items:center;justify-content:space-between;
+ padding:11px 14px;border-radius:13px;border:1px solid #435675;
+ background:#0c1627;color:#edf2fb;font:inherit;font-weight:700;text-align:left;
+}
+.payment-contact-toggle span{font-size:20px;color:#b8c7df}
+.payment-contact-picker select[hidden]{display:none!important}
+.payment-contact-options{
+ position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:100;
+ max-height:min(52vh,430px);overflow-y:auto;overflow-x:hidden;
+ -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+ touch-action:pan-y;scrollbar-width:thin;
+ background:rgba(32,45,66,.98);backdrop-filter:blur(18px);
+ border:1px solid #526783;border-radius:16px;
+ box-shadow:0 16px 38px rgba(0,0,0,.48);padding:8px;
+}
+.payment-contact-options[hidden]{display:none!important}
+.payment-contact-option{
+ display:flex;align-items:center;gap:12px;width:100%;min-height:48px;
+ padding:10px 12px;border:0;border-radius:10px;background:transparent;
+ color:#f0f4fb;font:inherit;font-size:15px;box-sizing:border-box;
+}
+.payment-contact-option input{
+ appearance:auto;-webkit-appearance:checkbox;width:20px;height:20px;
+ flex:0 0 20px;margin:0;accent-color:#c9ad72;
+}
+.payment-contact-option span{overflow-wrap:anywhere}
+.payment-contact-option:has(input:checked){background:rgba(198,174,123,.12)}
+.payment-contact-all{border-bottom:1px solid rgba(180,195,215,.18);margin-bottom:5px}
+.payment-contact-empty{padding:12px;color:#aebbd0;font-size:13px}
