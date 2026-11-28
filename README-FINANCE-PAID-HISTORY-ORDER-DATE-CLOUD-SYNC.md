@@ -1,26 +1,21 @@
-# Finance Paid History, Order Date & Cloud Sync Update
+# Finance paid history, order dates, image-only receipts and cloud sync
 
 ## Changes
-- Finance sub-navigation is now Payment queue → Paid history → Refunds.
-- Paid history has a dedicated screen and keeps existing receipt grouping.
-- Pending payment filter limits the Contact dropdown to contacts with pending payment rows.
-- Payment upload supports optional `Order Date`; a downloadable CSV template is provided.
-- Receipt image displays Order Date separately from Payment Date and Payment Time.
-- Receipt template selector offers Modern Luxury, Clean Invoice and Deals by TA Signature.
-- Receipt image sharing passes only the PNG file to the native share sheet; no chat text is prefilled.
-- Shared Cloud adds an explicit “Sync local data to cloud now” action and starts sync after sign-in/session restore.
+- Added Finance sub-navigation: Payment queue / Paid history / Refunds.
+- Paid receipts now live in their own Paid history page.
+- Payment Excel import accepts an `Order Date` column (DD-MM-YYYY or YYYY-MM-DD).
+- Payment register CSV export includes Order Date.
+- Receipt images show Order Date, Payment Date and Payment Time.
+- Added three receipt designs: Classic Luxury, Modern Minimal and Campaign Bold.
+- Receipt share passes the image file only to the iOS share sheet; no chat caption/text is prefilled.
+- When a user signs in or their session is restored, the app checks the workspace:
+  - If cloud is empty, it publishes the local data and starts realtime sync.
+  - If cloud already contains records, it loads that shared dataset onto this device and starts realtime sync.
+- Local changes continue to be pushed to Supabase through the existing storage bridge.
 
-## WhatsApp image sharing limitation
-Mobile browsers cannot programmatically force WhatsApp to a specific recipient and attach a local image in one operation. On iOS, the native share sheet can pass the receipt image without text; the user selects WhatsApp and the recipient. If the browser cannot share files, the app downloads the PNG and instructs the user to attach it manually. No text is inserted into the chat.
+## Important cloud behavior
+The existing explicit **Clear old cloud & sync this device** reset remains available in Settings. It is workspace-wide and destructive. Use it only after taking a local backup and confirming the device contains the intended master data. After reset, other devices should sign in using this updated build; on login, the cloud dataset is loaded as the shared source of truth rather than merging stale local-only rows.
 
-## Cloud sync behavior
-- Existing devices marked as initialized publish local changes before enabling real-time sync.
-- New devices pull the current workspace cloud data, merge local-only rows, then enable sync.
-- The explicit local-to-cloud action upserts current local rows.
-- Existing workspace reset action remains available.
-- Existing app localStorage key and Supabase tables are unchanged.
-
-## Important limitations
-- This package does not access or test the live Supabase project.
-- Supabase RLS must permit the configured user's workspace-scoped SELECT and UPSERT operations.
-- Existing sync architecture does not propagate local deletions to cloud automatically; deletion synchronization requires a tombstone/soft-delete strategy or an explicit full workspace reset.
+## Excel template
+Required columns: `Contact Name`, `Brand Name`, `Pending Amount`, `Order Date`.
+Optional: `Remarks`.

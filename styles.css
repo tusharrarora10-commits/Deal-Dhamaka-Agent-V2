@@ -736,14 +736,12 @@ input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--gold
 .more-back{margin:4px 0 14px}
 .more-back button{width:auto}
 
-/* Finance workflow: Queue / Paid history / Refunds */
-.group-subnav[data-group="finance"]{display:flex;gap:8px;overflow-x:auto;white-space:nowrap}
-.group-subnav[data-group="finance"] button{flex:0 0 auto}
-#paid-history .card{border:1px solid var(--border,#334155);border-radius:18px;padding:16px}
-#paidHistoryList .paid-receipt-card{margin:12px 0}
-#paymentReceipts{display:none!important}
-#paymentReceiptStyle{min-width:190px}
-.payment-row-info small{display:block}
 
-.receipt-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
-.receipt-actions button{flex:1 1 190px}
+/* Paid history + receipt template refinements */
+.paid-receipt-card{margin:14px 0;padding:18px!important}
+.paid-receipt-card>small{display:block;margin:9px 0;color:var(--muted,#9ba8bc)}
+.paid-receipt-card .receipt-brand-line{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid rgba(145,160,185,.18)}
+#paid-history .card{margin-bottom:14px}
+#receiptTemplateSelect{width:100%;min-height:48px;font-weight:700}
+#paid-history .paid-receipt-card .sectionhead{align-items:center;gap:10px}
+#paid-history .paid-receipt-card .sectionhead span{font-size:11px;letter-spacing:1.5px;color:#d8c394;font-weight:800}
