@@ -764,3 +764,28 @@ input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--gold
 .latest-paid-total{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:14px 0 17px;padding:13px;border-radius:13px;background:rgba(198,174,123,.10);border:1px solid rgba(198,174,123,.24);color:#ddcca5}
 .latest-paid-total strong{font-size:22px;color:#f5e8c9}
 .latest-paid-card button{min-height:48px}
+
+
+/* iOS-friendly searchable payment contact filter: avoid native select popover */
+.payment-contact-picker{position:relative;display:block;min-width:0}
+.payment-contact-picker>input{width:100%;box-sizing:border-box;margin-top:6px;min-height:48px}
+.payment-contact-picker select[hidden]{display:none!important}
+.payment-contact-options{
+ position:absolute;left:0;right:0;top:calc(100% + 5px);z-index:80;
+ max-height:min(42vh,300px);overflow-y:auto;overflow-x:hidden;
+ -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+ touch-action:pan-y;scrollbar-width:thin;
+ background:#182238;border:1px solid #435675;border-radius:13px;
+ box-shadow:0 14px 34px rgba(0,0,0,.42);padding:5px;
+}
+.payment-contact-options[hidden]{display:none!important}
+.payment-contact-option{
+ display:block;width:100%;min-height:43px;text-align:left;padding:10px 12px;
+ border:0;border-radius:9px;background:transparent;color:#edf2fb;
+ font:inherit;font-size:14px;
+}
+.payment-contact-option.selected{background:rgba(198,174,123,.18);color:#f3dfb1}
+.payment-contact-option:active{background:rgba(155,130,220,.25)}
+.payment-contact-empty{padding:12px;color:#aebbd0;font-size:13px}
+.payment-filter-row{align-items:start}
+.payment-contact-picker{grid-column:auto}

@@ -33,6 +33,19 @@ function persist(list){
  localStorage.setItem(DATA_KEY,JSON.stringify(d));
  window.dispatchEvent(new Event("deal-dhamaka-data-updated"));
 }
+function renderPaymentContactOptions(options){
+ const input=$("paymentContactSearch"),list=$("paymentContactOptions"),select=$("paymentContactFilter");
+ if(!input||!list||!select)return;
+ const q=norm(input.value),current=select.value;
+ const matches=options.filter(([id,name])=>!q||norm(name).includes(q));
+ list.innerHTML=`<button type="button" class="payment-contact-option ${!current?"selected":""}" data-contact-filter="">All contacts</button>`+
+  (matches.length?matches.map(([id,name])=>`<button type="button" class="payment-contact-option ${current===id?"selected":""}" data-contact-filter="${esc(id)}">${esc(name)}</button>`).join(""):'<div class="payment-contact-empty">No matching contacts</div>');
+ list.querySelectorAll("[data-contact-filter]").forEach(btn=>btn.onclick=()=>{
+  select.value=btn.dataset.contactFilter;
+  input.value=btn.dataset.contactFilter?(options.find(x=>x[0]===btn.dataset.contactFilter)?.[1]||""):"";
+  list.hidden=true;render();
+ });
+}
 function render(){
  const all=rows(), filter=$("paymentFilter")?.value||"all", query=norm($("paymentSearch")?.value), dateFilter=$("paymentDateFilter")?.value||"", contactFilter=$("paymentContactFilter")?.value||"";
  const pending=all.filter(x=>x.status!=="Paid"), paid=all.filter(x=>x.status==="Paid");
@@ -46,7 +59,15 @@ function render(){
  if($("paymentCampaignCharges"))$("paymentCampaignCharges").textContent=money(allB.charges);
  if($("paymentNetPayable"))$("paymentNetPayable").textContent=money(pb.net);
  $("paymentUnmatchedCount").textContent=all.filter(x=>!x.contactId).length;
- const contactSelect=$("paymentContactFilter");if(contactSelect){const current=contactSelect.value;const options=[...new Map(all.filter(x=>x.contactId).map(x=>[String(x.contactId),x.contactName])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));contactSelect.innerHTML='<option value="">All contacts</option>'+options.map(([id,name])=>`<option value="${esc(id)}">${esc(name)}</option>`).join("");contactSelect.value=current;}
+ const contactSelect=$("paymentContactFilter");if(contactSelect){
+  const current=contactSelect.value;
+  const options=[...new Map(all.filter(x=>x.contactId).map(x=>[String(x.contactId),x.contactName])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
+  contactSelect.innerHTML='<option value="">All contacts</option>'+options.map(([id,name])=>`<option value="${esc(id)}">${esc(name)}</option>`).join("");
+  contactSelect.value=current;
+  const search=$("paymentContactSearch");
+  if(search&&!search.matches(":focus"))search.value=current?(options.find(x=>x[0]===current)?.[1]||""):"";
+  renderPaymentContactOptions(options);
+ }
  const list=all.filter(x=>{
   const match=filter==="all"||(filter==="pending"&&x.status!=="Paid")||(filter==="paid"&&x.status==="Paid")||(filter==="unmatched"&&!x.contactId);
   const day=String(x.paidAt||x.importedAt||"").slice(0,10);
@@ -286,6 +307,11 @@ document.addEventListener("DOMContentLoaded",()=>{
  $("paymentSearch").addEventListener("input",render);
  $("paymentDateFilter")?.addEventListener("change",render);
  $("paymentContactFilter")?.addEventListener("change",render);
+ const contactSearch=$("paymentContactSearch"),contactOptions=$("paymentContactOptions");
+ contactSearch?.addEventListener("focus",()=>{const opts=[...$("paymentContactFilter").options].slice(1).map(o=>[o.value,o.textContent]);renderPaymentContactOptions(opts);contactOptions.hidden=false;});
+ contactSearch?.addEventListener("input",()=>{const opts=[...$("paymentContactFilter").options].slice(1).map(o=>[o.value,o.textContent]);renderPaymentContactOptions(opts);contactOptions.hidden=false;});
+ document.addEventListener("pointerdown",e=>{if(!e.target.closest(".payment-contact-picker")&&contactOptions)contactOptions.hidden=true;});
+ contactSearch?.addEventListener("keydown",e=>{if(e.key==="Escape")contactOptions.hidden=true;});
  $("paymentChargeMaster")?.addEventListener("change",e=>{const checked=e.target.checked;persist(rows().map(x=>x.status!=="Paid"?{...x,chargeEnabled:checked}:x));render();});
  const actionRow=document.createElement("div");actionRow.className="payment-bulk-actions";
  const b=document.createElement("button");b.id="paySelectedBtn";b.className="primary full";b.type="button";b.textContent="Pay selected with CRED (same contact)";b.addEventListener("click",()=>pay([...selected],"cred"));
