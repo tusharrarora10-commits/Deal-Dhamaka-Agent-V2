@@ -75,8 +75,12 @@ $("paymentQueue").querySelectorAll("[data-pay-select]").forEach(e=>e.onchange=()
  if(!receiptBox){receiptBox=document.createElement("div");receiptBox.id="paymentReceipts";$("paymentQueue").after(receiptBox);}
  receiptBox.innerHTML="";
  const historyBox=$("paidHistoryList");
- if(historyBox)historyBox.innerHTML=groups.length?groups.map((g,i)=>{const calc=paymentBreakdown(g.items),dt=new Date(g.paidAt||g.items[0]?.paidAt||Date.now()),isLatest=groups.findIndex(x=>String(x.contact.id)===String(g.contact.id))===i;const stamp=dt.toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"})+" · "+dt.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",hour12:true});const brands=g.items.map(x=>`<div class="receipt-brand-line"><span>${esc(x.brandName||x.productName||"Brand")}</span><b>${money(x.amount)}</b></div>`).join("");return `<div class="item paid-receipt-card"><div class="sectionhead"><b>${esc(g.contact.name)}</b><span>${isLatest?"LATEST PAYMENT":"PREVIOUS RECEIPT"}</span></div><small>${stamp}</small>${brands}<div class="receipt-summary-line">Brand count: ${calc.brandCount} · Total: ${money(calc.gross)}</div><div class="receipt-summary-line">Campaign support Charges: −${money(calc.charges)} · <b>Net paid: ${money(calc.net)}</b></div><button class="secondary" type="button" data-receipt="${esc(g.batchKey)}">${isLatest?"Share latest receipt":"View / Share receipt"}</button></div>`; }).join(""):'<p class="hint">No paid receipts yet.</p>';
+ if(historyBox)historyBox.innerHTML=groups.length?groups.map((g,i)=>{const calc=paymentBreakdown(g.items),dt=new Date(g.paidAt||g.items[0]?.paidAt||Date.now()),isLatest=groups.findIndex(x=>String(x.contact.id)===String(g.contact.id))===i;const stamp=dt.toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"})+" · "+dt.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",hour12:true});const brands=g.items.map(x=>`<div class="receipt-brand-line"><span>${esc(x.brandName||x.productName||"Brand")}</span><b>${money(x.amount)}</b></div>`).join("");return `<div class="item paid-receipt-card"><div class="sectionhead"><b>${esc(g.contact.name)}</b><span>${isLatest?"LATEST PAYMENT":"PREVIOUS RECEIPT"}</span></div><small>${stamp}</small>${brands}<div class="receipt-summary-line">Brand count: ${calc.brandCount} · Total: ${money(calc.gross)}</div><div class="receipt-summary-line">Campaign support Charges: −${money(calc.charges)} · <b>Net paid: ${money(calc.net)}</b></div><div class="receipt-actions">
+ <button class="secondary" type="button" data-receipt="${esc(g.batchKey)}">${isLatest?"Share latest receipt":"View / Share receipt"}</button>
+ <button class="primary" type="button" data-receipt-whatsapp="${esc(g.batchKey)}">Open WhatsApp</button>
+ </div></div>`; }).join(""):'<p class="hint">No paid receipts yet.</p>';
  (historyBox||receiptBox).querySelectorAll("[data-receipt]").forEach(e=>e.onclick=()=>shareReceipt(e.dataset.receipt));
+ (historyBox||receiptBox).querySelectorAll("[data-receipt-whatsapp]").forEach(e=>e.onclick=()=>shareReceipt(e.dataset.receiptWhatsapp,"whatsapp"));
 }
 function pay(ids, provider="cred"){
  const chosen=rows().filter(x=>ids.includes(x.id)&&x.status!=="Paid"); if(!chosen.length)return;
@@ -107,30 +111,13 @@ function pay(ids, provider="cred"){
 function markPaid(ids){
  if(!confirm("Mark these entries paid only after confirming success in your bank/UPI app?"))return;
  const paidAt=new Date().toISOString();
- const selectedRows=rows().filter(x=>ids.includes(x.id)&&x.status!=="Paid");
- if(!selectedRows.length){alert("No pending payment rows were selected.");return;}
- const contactIds=[...new Set(selectedRows.map(x=>String(x.contactId||"")).filter(Boolean))];
- // Keep the selected-paid action as one receipt batch for a single contact.
- // If multiple contacts are selected, create a separate batch per contact.
- const batchByContact=new Map();
- contactIds.forEach(cid=>batchByContact.set(cid,"receipt-"+Date.now()+"-"+Math.random().toString(36).slice(2,8)+"-"+cid));
- persist(rows().map(x=>{
-  if(!ids.includes(x.id)||x.status==="Paid")return x;
-  const cid=String(x.contactId||"");
-  return {...x,status:"Paid",paidAt,paymentBatchId:batchByContact.get(cid)||("receipt-"+Date.now()),appliedCharge:rowCharge(x),paidNetAmount:Number(x.amount)-rowCharge(x)};
- }));
- ids.forEach(x=>selected.delete(x));
- render();
- if(contactIds.length===1){
-  const contact=contacts().find(c=>String(c.id)===contactIds[0]);
-  const batchKey=batchByContact.get(contactIds[0]);
-  if(contact&&confirm("Payment marked as paid. Share the receipt screenshot with "+(contact.name||"this contact")+" on WhatsApp now?")){
-   // The receipt share function hands off the PNG only, with no message text.
-   shareReceipt(batchKey);
-  }
- }else if(contactIds.length>1){
-  alert("Payments marked as paid. Multiple contacts were selected, so each contact has a separate receipt. Share them individually from Finance → Paid history.");
- }
+ const selectedRows=rows().filter(x=>ids.includes(x.id));
+ const existingBatchIds=[...new Set(selectedRows.map(x=>String(x.paymentBatchId||"")).filter(Boolean))];
+ // Preserve the batch created by Pay selected with CRED. If there is no prior
+ // payment session (manual Mark paid), create one batch for this mark-paid action.
+ const batchId=existingBatchIds.length===1?existingBatchIds[0]:"receipt-"+Date.now()+"-"+Math.random().toString(36).slice(2,7);
+ persist(rows().map(x=>ids.includes(x.id)?{...x,status:"Paid",paidAt,paymentBatchId:batchId,appliedCharge:rowCharge(x),paidNetAmount:Number(x.amount)-rowCharge(x)}:x));
+ ids.forEach(x=>selected.delete(x));render();
 }
 function importRows(records,fileName){
  const cs=contacts(), old=rows(), added=[], unmatched=[];
@@ -188,7 +175,8 @@ function receiptText(contact,items){
  return `Deals by TA — Payment Summary\\nTo: ${contact.name||"Contact"}\\nOrder date: ${orderDate}\\nPayment date: ${date} | Time: ${time}\\n${items.map(x=>`${x.brandName||x.productName||"Brand"}: ${money(x.amount)}`).join("\\n")}\\nBrand count: ${calc.brandCount}\\nTotal product amount: ${money(calc.gross)}\\nCampaign support Charges: -${money(calc.charges)}\\nNET AMOUNT PAID: ${money(calc.net)}`;
 }
 
-async function shareReceipt(batchKey){
+async function shareReceipt(batchKey, mode="share"){
+ const waWindow=mode==="whatsapp"?window.open("about:blank","_blank"):null;
  const group=receiptGroups().find(g=>String(g.batchKey)===String(batchKey));
  if(!group){alert("No paid entries found for this contact.");return;}
  const {contact,items}=group, total=items.reduce((s,x)=>s+Number(x.amount||0),0);
@@ -253,6 +241,18 @@ async function shareReceipt(batchKey){
  if(!blob){alert("Could not prepare receipt image on this device.");return;}
  const safeName=String(contact.name||"contact").replace(/[^a-z0-9]+/gi,"-");
  const file=new File([blob],`Deals-by-TA-Receipt-${safeName}.png`,{type:"image/png"});
+ if(mode==="whatsapp"){
+  // WhatsApp web links can open the saved contact chat, but cannot attach a
+  // locally generated image from a browser. Download the receipt first.
+  const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2500);
+  let phone=String(contact.phone||contact.whatsapp||contact.whatsappNumber||"").replace(/\\D/g,"");
+  if(phone.length===10)phone="91"+phone;
+  if(!phone){if(waWindow)waWindow.close();alert("No WhatsApp number is saved for "+(contact.name||"this contact")+". Add the number in Contacts first.");return;}
+  if(waWindow)waWindow.location.href="https://wa.me/"+phone;
+  else window.location.href="https://wa.me/"+phone;
+  alert("Receipt image downloaded. WhatsApp is opening the saved contact. Attach the downloaded receipt PNG in the chat and send it. No message text has been added.");
+  return;
+ }
  if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){
   try{
    // Image-only handoff: no message text is supplied to the share sheet.
@@ -261,7 +261,7 @@ async function shareReceipt(batchKey){
   }catch(e){if(e.name==="AbortError")return;}
  }
  const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
- alert("Receipt image downloaded. This browser cannot attach an image directly to a WhatsApp contact. Open WhatsApp, select the recipient and attach the downloaded PNG. No chat text was created.");
+ alert("Receipt image downloaded. Share the PNG from your Photos or Files app.");
 }
 
 // Expose receipt sharing immediately so a contact timeline can share without
