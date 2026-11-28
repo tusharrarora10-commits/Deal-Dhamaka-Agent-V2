@@ -253,7 +253,7 @@
 
 
 <section id="payments" class="page">
-  <div class="group-subnav" data-group="finance"><button data-page="payments" class="active">Payment queue</button><button data-page="refunds">Refunds</button></div>
+  <div class="group-subnav" data-group="finance"><button data-page="payments" class="active">Payment queue</button><button data-page="paid-history">Paid history</button><button data-page="refunds">Refunds</button></div>
   <div class="sectionhead">
     <div><h2>Payments</h2><p>Import pending payments from Excel and pay using saved contact UPI IDs. Campaign support Charges are deducted once per brand/payment row.</p></div>
   </div>
@@ -292,8 +292,27 @@
     <input id="paymentSearch" type="search" placeholder="Search contact or brand" aria-label="Search payment queue">
     <div class="payment-filter-row"><label>Date <input id="paymentDateFilter" type="date"></label><label>Contact <select id="paymentContactFilter"><option value="">All contacts</option></select></label></div>
     <div id="paymentQueue"></div>
+    <div id="paymentReceipts"></div>
   </div>
 </section>
+<section id="paid-history" class="page">
+  <div class="group-subnav" data-group="finance"><button data-page="payments">Payment queue</button><button data-page="paid-history" class="active">Paid history</button><button data-page="refunds">Refunds</button></div>
+  <div class="sectionhead"><div><h2>Paid history</h2><p>All confirmed payments and shareable receipts, newest first.</p></div></div>
+  <div class="card">
+    <div class="payment-filter-row">
+      <label>Receipt design
+        <select id="paymentReceiptStyle">
+          <option value="luxury">Modern Luxury</option>
+          <option value="clean">Clean Invoice</option>
+          <option value="vibrant">Deals by TA Signature</option>
+        </select>
+      </label>
+    </div>
+    <p class="hint">Order date and payment date are shown separately when available. Sharing sends the receipt image without a prefilled chat message.</p>
+    <div id="paidHistoryList"></div>
+  </div>
+</section>
+
 <section id="settings" class="page">
   <div class="sectionhead">
     <div><h2>Data &amp; Settings</h2><p>Backup your local data</p></div>

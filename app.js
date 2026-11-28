@@ -192,7 +192,7 @@ function showPage(name) {
   const aliases = { finance: "payments", share: "send" };
   name = aliases[name] || name;
   const morePages = ["more", "manual", "history", "tracking", "recipients"];
-  const financePages = ["payments", "refunds"];
+  const financePages = ["payments", "paid-history", "refunds"];
   const activeGroup = morePages.includes(name) ? "more" : (financePages.includes(name) ? "payments" : name);
 
   document.querySelectorAll(".page").forEach(x =>
@@ -212,6 +212,7 @@ function showPage(name) {
   if (name === "history") renderHistory();
   if (name === "tracking") renderTracking();
   if (name === "payments" && typeof window.renderPayments === "function") window.renderPayments();
+  if (name === "paid-history" && typeof window.renderPaidHistory === "function") window.renderPaidHistory();
   if (name === "refunds" && typeof window.renderRefunds === "function") window.renderRefunds();
   if (name === "recipients" && typeof window.renderRecipientsTab === "function") window.renderRecipientsTab();
 

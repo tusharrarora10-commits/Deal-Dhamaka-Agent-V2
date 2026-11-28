@@ -735,3 +735,12 @@ input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--gold
 .more-tile-grid button small{font-size:11px;line-height:1.35;color:#aebbd0}
 .more-back{margin:4px 0 14px}
 .more-back button{width:auto}
+
+/* Finance workflow: Queue / Paid history / Refunds */
+.group-subnav[data-group="finance"]{display:flex;gap:8px;overflow-x:auto;white-space:nowrap}
+.group-subnav[data-group="finance"] button{flex:0 0 auto}
+#paid-history .card{border:1px solid var(--border,#334155);border-radius:18px;padding:16px}
+#paidHistoryList .paid-receipt-card{margin:12px 0}
+#paymentReceipts{display:none!important}
+#paymentReceiptStyle{min-width:190px}
+.payment-row-info small{display:block}
