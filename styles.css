@@ -824,3 +824,13 @@ input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--gold
 .payment-contact-option:has(input:checked){background:rgba(198,174,123,.12)}
 .payment-contact-all{border-bottom:1px solid rgba(180,195,215,.18);margin-bottom:5px}
 .payment-contact-empty{padding:12px;color:#aebbd0;font-size:13px}
+
+
+/* Contact filter: native iOS single-select picker, matching the tick-mark list */
+.payment-contact-picker{display:block;min-width:0;font-weight:750}
+.payment-contact-picker select{
+ display:block;width:100%;min-height:54px;margin-top:8px;padding:12px 42px 12px 14px;
+ border:1px solid #435675;border-radius:14px;background:#0c1627;color:#edf2fb;
+ font:inherit;font-weight:700;appearance:auto;-webkit-appearance:menulist;
+}
+.payment-contact-options,.payment-contact-toggle{display:none!important}

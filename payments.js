@@ -34,22 +34,6 @@ function persist(list){
  localStorage.setItem(DATA_KEY,JSON.stringify(d));
  window.dispatchEvent(new Event("deal-dhamaka-data-updated"));
 }
-function renderPaymentContactOptions(options){
- const list=$("paymentContactOptions"),select=$("paymentContactFilter"),toggle=$("paymentContactToggle");
- if(!list||!select||!toggle)return;
- const allSelected=selectedContactFilters.size===0;
- toggle.innerHTML=`${allSelected?"All contacts":`${selectedContactFilters.size} contacts selected`} <span>${list.hidden?"⌄":"⌃"}</span>`;
- list.innerHTML=`<label class="payment-contact-option payment-contact-all"><input type="checkbox" data-contact-all ${allSelected?"checked":""}> <b>All contacts</b></label>`+
-  (options.length?options.map(([id,name])=>`<label class="payment-contact-option"><input type="checkbox" data-contact-filter="${esc(id)}" ${selectedContactFilters.has(String(id))?"checked":""}> <span>${esc(name)}</span></label>`).join(""):'<div class="payment-contact-empty">No contacts available</div>');
- const allBox=list.querySelector("[data-contact-all]");
- allBox.onchange=()=>{selectedContactFilters.clear();select.value="";render();};
- list.querySelectorAll("[data-contact-filter]").forEach(box=>box.onchange=()=>{
-  const id=String(box.dataset.contactFilter);
-  if(box.checked)selectedContactFilters.add(id);else selectedContactFilters.delete(id);
-  select.value=selectedContactFilters.size===1?[...selectedContactFilters][0]:"";
-  render();
- });
-}
 function render(){
  const all=rows(), filter=$("paymentFilter")?.value||"all", query=norm($("paymentSearch")?.value), dateFilter=$("paymentDateFilter")?.value||"", contactFilter=$("paymentContactFilter")?.value||"";
  const pending=all.filter(x=>x.status!=="Paid"), paid=all.filter(x=>x.status==="Paid");
@@ -64,12 +48,13 @@ function render(){
  if($("paymentNetPayable"))$("paymentNetPayable").textContent=money(pb.net);
  $("paymentUnmatchedCount").textContent=all.filter(x=>!x.contactId).length;
  const contactSelect=$("paymentContactFilter");if(contactSelect){
+  const current=contactSelect.value||([...selectedContactFilters][0]||"");
   const options=[...new Map(all.filter(x=>x.contactId).map(x=>[String(x.contactId),x.contactName])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
   const validIds=new Set(options.map(x=>x[0]));
-  selectedContactFilters=new Set([...selectedContactFilters].filter(id=>validIds.has(id)));
+  const chosen=validIds.has(current)?current:"";
   contactSelect.innerHTML='<option value="">All contacts</option>'+options.map(([id,name])=>`<option value="${esc(id)}">${esc(name)}</option>`).join("");
-  contactSelect.value=selectedContactFilters.size===1?[...selectedContactFilters][0]:"";
-  renderPaymentContactOptions(options);
+  contactSelect.value=chosen;
+  selectedContactFilters=chosen?new Set([chosen]):new Set();
  }
  const list=all.filter(x=>{
   const match=filter==="all"||(filter==="pending"&&x.status!=="Paid")||(filter==="paid"&&x.status==="Paid")||(filter==="unmatched"&&!x.contactId);
@@ -310,18 +295,10 @@ document.addEventListener("DOMContentLoaded",()=>{
  $("paymentSearch").addEventListener("input",render);
  $("paymentDateFilter")?.addEventListener("change",render);
  $("paymentContactFilter")?.addEventListener("change",render);
- const contactToggle=$("paymentContactToggle"),contactOptions=$("paymentContactOptions");
- contactToggle?.addEventListener("click",()=>{
-  contactOptions.hidden=!contactOptions.hidden;
-  contactToggle.setAttribute("aria-expanded",String(!contactOptions.hidden));
-  const opts=[...$("paymentContactFilter").options].slice(1).map(o=>[o.value,o.textContent]);
-  renderPaymentContactOptions(opts);
- });
- document.addEventListener("pointerdown",e=>{
-  if(!e.target.closest(".payment-contact-picker")&&contactOptions){
-   contactOptions.hidden=true;
-   contactToggle?.setAttribute("aria-expanded","false");
-  }
+ $("paymentContactFilter")?.addEventListener("change",e=>{
+  const id=e.target.value;
+  selectedContactFilters=id?new Set([String(id)]):new Set();
+  render();
  });
  $("paymentChargeMaster")?.addEventListener("change",e=>{const checked=e.target.checked;persist(rows().map(x=>x.status!=="Paid"?{...x,chargeEnabled:checked}:x));render();});
  const actionRow=document.createElement("div");actionRow.className="payment-bulk-actions";
