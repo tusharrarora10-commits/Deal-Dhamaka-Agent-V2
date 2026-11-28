@@ -107,13 +107,30 @@ function pay(ids, provider="cred"){
 function markPaid(ids){
  if(!confirm("Mark these entries paid only after confirming success in your bank/UPI app?"))return;
  const paidAt=new Date().toISOString();
- const selectedRows=rows().filter(x=>ids.includes(x.id));
- const existingBatchIds=[...new Set(selectedRows.map(x=>String(x.paymentBatchId||"")).filter(Boolean))];
- // Preserve the batch created by Pay selected with CRED. If there is no prior
- // payment session (manual Mark paid), create one batch for this mark-paid action.
- const batchId=existingBatchIds.length===1?existingBatchIds[0]:"receipt-"+Date.now()+"-"+Math.random().toString(36).slice(2,7);
- persist(rows().map(x=>ids.includes(x.id)?{...x,status:"Paid",paidAt,paymentBatchId:batchId,appliedCharge:rowCharge(x),paidNetAmount:Number(x.amount)-rowCharge(x)}:x));
- ids.forEach(x=>selected.delete(x));render();
+ const selectedRows=rows().filter(x=>ids.includes(x.id)&&x.status!=="Paid");
+ if(!selectedRows.length){alert("No pending payment rows were selected.");return;}
+ const contactIds=[...new Set(selectedRows.map(x=>String(x.contactId||"")).filter(Boolean))];
+ // Keep the selected-paid action as one receipt batch for a single contact.
+ // If multiple contacts are selected, create a separate batch per contact.
+ const batchByContact=new Map();
+ contactIds.forEach(cid=>batchByContact.set(cid,"receipt-"+Date.now()+"-"+Math.random().toString(36).slice(2,8)+"-"+cid));
+ persist(rows().map(x=>{
+  if(!ids.includes(x.id)||x.status==="Paid")return x;
+  const cid=String(x.contactId||"");
+  return {...x,status:"Paid",paidAt,paymentBatchId:batchByContact.get(cid)||("receipt-"+Date.now()),appliedCharge:rowCharge(x),paidNetAmount:Number(x.amount)-rowCharge(x)};
+ }));
+ ids.forEach(x=>selected.delete(x));
+ render();
+ if(contactIds.length===1){
+  const contact=contacts().find(c=>String(c.id)===contactIds[0]);
+  const batchKey=batchByContact.get(contactIds[0]);
+  if(contact&&confirm("Payment marked as paid. Share the receipt screenshot with "+(contact.name||"this contact")+" on WhatsApp now?")){
+   // The receipt share function hands off the PNG only, with no message text.
+   shareReceipt(batchKey);
+  }
+ }else if(contactIds.length>1){
+  alert("Payments marked as paid. Multiple contacts were selected, so each contact has a separate receipt. Share them individually from Finance → Paid history.");
+ }
 }
 function importRows(records,fileName){
  const cs=contacts(), old=rows(), added=[], unmatched=[];
