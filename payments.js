@@ -311,5 +311,72 @@ document.addEventListener("DOMContentLoaded",()=>{
  const fallback=document.createElement("p");fallback.id="credPaymentFallback";fallback.className="hint";fallback.hidden=true;$("paymentQueue").before(fallback);
  render();
 });
+
+// Reliable delegated payment-data clear action. Capture phase prevents other
+// page-level handlers from swallowing the tap on mobile Safari.
+function clearAllPaymentDataFromDevice(){
+ const d=data();
+ const activity=Array.isArray(d.activity)?d.activity:[];
+ const paymentRows=activity.filter(a=>a?.type==="dd_payment"&&a.payment);
+ if(!paymentRows.length){
+  const status=$("paymentImportStatus");
+  if(status)status.textContent="Payment data is already clear.";
+  render();
+  return;
+ }
+ const ok=window.confirm("Clear all "+paymentRows.length+" payment records from this device? This removes pending rows, paid rows and payment receipt history. Contacts, products and other app data will remain. Export a backup first.");
+ if(!ok)return;
+ try{
+  d.activity=activity.filter(a=>!(a?.type==="dd_payment"&&a.payment));
+  localStorage.setItem(DATA_KEY,JSON.stringify(d));
+  selected.clear();
+  const normalFile=$("paymentExcelFile"),registerFile=$("paymentRegisterCsvFile");
+  if(normalFile)normalFile.value="";
+  if(registerFile)registerFile.value="";
+  const status=$("paymentImportStatus");
+  if(status)status.textContent="Cleared "+paymentRows.length+" payment records. Pending and paid totals and receipt history have been reset.";
+  const restoreStatus=$("paymentRegisterImportStatus");
+  if(restoreStatus)restoreStatus.textContent="";
+  window.dispatchEvent(new Event("deal-dhamaka-data-updated"));
+  render();
+ }catch(err){
+  const status=$("paymentImportStatus");
+  if(status)status.textContent="Could not clear payment data: "+(err?.message||String(err));
+  window.alert("Could not clear payment data. Please check available device storage and try again.");
+ }
+}
+document.addEventListener("click",function(event){
+ const button=event.target&&event.target.closest?event.target.closest("#paymentClearBtn"):null;
+ if(!button)return;
+ event.preventDefault();
+ event.stopPropagation();
+ clearAllPaymentDataFromDevice();
+},true);
+
+
+function downloadPaymentTemplateFromDevice(){
+ const headers=["Contact Name","Brand Name","Pending Amount","Order Date","Remarks"];
+ const sample=["Example Contact","Example Brand","1250","29-11-2026","Optional note"];
+ const csv=[headers,sample].map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\r\n");
+ const blob=new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"});
+ const url=URL.createObjectURL(blob);
+ const anchor=document.createElement("a");
+ anchor.href=url;
+ anchor.download="Deals-by-TA-Payment-Upload-Template.csv";
+ anchor.style.display="none";
+ document.body.appendChild(anchor);
+ anchor.click();
+ setTimeout(()=>{anchor.remove();URL.revokeObjectURL(url);},3000);
+ const status=$("paymentImportStatus");
+ if(status)status.textContent="Payment upload template generated. If Safari opens a preview, use Share → Save to Files.";
+}
+document.addEventListener("click",function(event){
+ const button=event.target&&event.target.closest?event.target.closest("#paymentTemplateBtn"):null;
+ if(!button)return;
+ event.preventDefault();
+ event.stopPropagation();
+ downloadPaymentTemplateFromDevice();
+},true);
+
 window.addEventListener("deal-dhamaka-data-updated",render);
 })();
