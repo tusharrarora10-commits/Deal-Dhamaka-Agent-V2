@@ -10,21 +10,9 @@ function campaignCharge(amount){const n=Number(amount)||0;return n>=1&&n<=500?5:
 // Pending rows require explicit opt-in; legacy paid rows retain their historical charge unless a saved amount exists.
 function rowCharge(x){if(x.status==="Paid"&&Number.isFinite(Number(x.appliedCharge)))return Number(x.appliedCharge);const enabled=x.chargeEnabled===undefined?x.status==="Paid":x.chargeEnabled===true;return enabled?campaignCharge(x.amount):0;}
 function paymentBreakdown(items){const gross=items.reduce((a,x)=>a+Number(x.amount||0),0),charges=items.reduce((a,x)=>a+rowCharge(x),0);return {gross,brandCount:items.length,charges,net:gross-charges};}
-function normalizeOrderDate(value){
- const raw=String(value??"").trim();if(!raw)return "";
- if(/^\d{4}-\d{2}-\d{2}$/.test(raw))return raw;
- let m=raw.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
- if(m)return `${m[3]}-${String(m[2]).padStart(2,"0")}-${String(m[1]).padStart(2,"0")}`;
- const d=new Date(raw);return Number.isNaN(d.getTime())?"":d.toISOString().slice(0,10);
-}
-function dateLabel(value){
- const raw=normalizeOrderDate(value);if(!raw)return "Not provided";
- const d=new Date(raw+"T00:00:00");return d.toLocaleDateString("en-IN",{day:"2-digit",month:"long",year:"numeric"});
-}
 
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let selected=new Set();
-let selectedContactFilters=new Set();
 function data(){try{return JSON.parse(localStorage.getItem(DATA_KEY)||"{}")}catch(_){return {}}}
 function rows(){return (data().activity||[]).filter(a=>a?.type==="dd_payment"&&a.payment).map(a=>a.payment)}
 function contacts(){return data().contacts||[]}
@@ -47,19 +35,11 @@ function render(){
  if($("paymentCampaignCharges"))$("paymentCampaignCharges").textContent=money(allB.charges);
  if($("paymentNetPayable"))$("paymentNetPayable").textContent=money(pb.net);
  $("paymentUnmatchedCount").textContent=all.filter(x=>!x.contactId).length;
- const contactSelect=$("paymentContactFilter");if(contactSelect){
-  const current=contactSelect.value||([...selectedContactFilters][0]||"");
-  const options=[...new Map(all.filter(x=>x.contactId).map(x=>[String(x.contactId),x.contactName])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
-  const validIds=new Set(options.map(x=>x[0]));
-  const chosen=validIds.has(current)?current:"";
-  contactSelect.innerHTML='<option value="">All contacts</option>'+options.map(([id,name])=>`<option value="${esc(id)}">${esc(name)}</option>`).join("");
-  contactSelect.value=chosen;
-  selectedContactFilters=chosen?new Set([chosen]):new Set();
- }
+ const contactSelect=$("paymentContactFilter");if(contactSelect){const current=contactSelect.value;const options=[...new Map(all.filter(x=>x.contactId).map(x=>[String(x.contactId),x.contactName])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));contactSelect.innerHTML='<option value="">All contacts</option>'+options.map(([id,name])=>`<option value="${esc(id)}">${esc(name)}</option>`).join("");contactSelect.value=current;}
  const list=all.filter(x=>{
   const match=filter==="all"||(filter==="pending"&&x.status!=="Paid")||(filter==="paid"&&x.status==="Paid")||(filter==="unmatched"&&!x.contactId);
   const day=String(x.paidAt||x.importedAt||"").slice(0,10);
-  return match&&(!query||norm([x.contactName,x.brandName,x.productName,x.remarks].join(" ")).includes(query))&&(!dateFilter||day===dateFilter)&&(selectedContactFilters.size===0||selectedContactFilters.has(String(x.contactId)));
+  return match&&(!query||norm([x.contactName,x.brandName,x.productName,x.remarks].join(" ")).includes(query))&&(!dateFilter||day===dateFilter)&&(!contactFilter||String(x.contactId)===contactFilter);
  });
  $("paymentQueue").innerHTML=list.length?list.map(x=>{
   const dt=new Date(x.paidAt||x.importedAt||Date.now()),date=dt.toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"});
@@ -71,7 +51,7 @@ function render(){
    </div>
    <div class="payment-row-details" data-payment-detail-panel="${esc(x.id)}" hidden>
     <small>UPI: ${esc(x.upiId||"Missing — edit contact")}</small>
-    <small>Order date: ${esc(dateLabel(x.orderDate))}</small><small>Product amount: ${money(x.amount)} · Campaign support Charges: ${money(rowCharge(x))}</small>
+    <small>Product amount: ${money(x.amount)} · Campaign support Charges: ${money(rowCharge(x))}</small>
     ${x.paidAt?`<small>Paid: ${esc(new Date(x.paidAt).toLocaleString("en-IN"))}</small>`:""}
    </div>
    <div class="payment-actions">
@@ -87,47 +67,12 @@ $("paymentQueue").querySelectorAll("[data-pay-select]").forEach(e=>e.onchange=()
  const groups=receiptGroups().filter(g=>{
   const day=String(g.paidAt||"").slice(0,10);
   const text=norm([g.contact?.name,...g.items.map(x=>x.brandName||x.productName||"")].join(" "));
-  return (!dateFilter||day===dateFilter)&&(selectedContactFilters.size===0||selectedContactFilters.has(String(g.contactId)))&&(!query||text.includes(query));
+  return (!dateFilter||day===dateFilter)&&(!contactFilter||String(g.contactId)===contactFilter)&&(!query||text.includes(query));
  });
- renderLatestPaidReceipt();
- renderPaidHistory(groups);
-}
-function renderLatestPaidReceipt(){
- const box=$("latestPaidReceipt");if(!box)return;
- const latest=receiptGroups()[0];
- if(!latest){box.innerHTML='<p class="hint">No completed payments yet. Your latest receipt will appear here after a payment is marked paid.</p>';return;}
- const calc=paymentBreakdown(latest.items);
- const paidAt=new Date(latest.paidAt||latest.items[0]?.paidAt||Date.now());
- const stamp=paidAt.toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"})+" · "+paidAt.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",hour12:true});
- const orderDates=[...new Set(latest.items.map(x=>normalizeOrderDate(x.orderDate)).filter(Boolean))];
- const orderText=orderDates.length===1?dateLabel(orderDates[0]):orderDates.length?orderDates.map(dateLabel).join(" · "):"Not provided";
- const lines=latest.items.map(x=>`<div class="latest-paid-line"><span>${esc(x.brandName||x.productName||"Brand")}</span><b>${money(x.amount)}</b></div>`).join("");
- box.innerHTML=`<div class="item latest-paid-card">
-  <div class="latest-paid-top"><div><b>${esc(latest.contact.name)}</b><small>Latest payment · ${esc(stamp)}</small></div><span class="latest-paid-status">PAID</span></div>
-  <div class="latest-paid-meta"><span>Order date</span><b>${esc(orderText)}</b></div>
-  ${lines}
-  <div class="latest-paid-total"><span>Net amount paid</span><strong>${money(calc.net)}</strong></div>
-  <button class="primary full" type="button" data-share-latest-receipt="${esc(latest.batchKey)}">Share latest receipt</button>
- </div>`;
- const btn=box.querySelector("[data-share-latest-receipt]");
- if(btn)btn.onclick=()=>shareReceipt(btn.dataset.shareLatestReceipt);
-}
-function renderPaidHistory(groups){
- const box=$("paymentReceipts");if(!box)return;
- const template=$("receiptTemplateSelect");
- if(template){
-  const saved=localStorage.getItem("dealDhamakaReceiptTemplateV1")||"luxury";
-  if(template.value!==saved)template.value=saved;
- }
- box.innerHTML=groups.length?groups.map((g,i)=>{
-  const calc=paymentBreakdown(g.items),dt=new Date(g.paidAt||g.items[0]?.paidAt||Date.now());
-  const stamp=dt.toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"})+" · "+dt.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",hour12:true});
-  const brands=g.items.map(x=>`<div class="receipt-brand-line"><span>${esc(x.brandName||x.productName||"Brand")}</span><b>${money(x.amount)}</b></div>`).join("");
-  const orderDates=[...new Set(g.items.map(x=>normalizeOrderDate(x.orderDate)).filter(Boolean))];
-  const orderText=orderDates.length===1?dateLabel(orderDates[0]):orderDates.length?orderDates.map(dateLabel).join(" · "):"Not provided";
-  return `<div class="item paid-receipt-card"><div class="sectionhead"><b>${esc(g.contact.name)}</b><span>${i===0?"LATEST PAYMENT":"PAYMENT HISTORY"}</span></div><small>Paid: ${stamp}</small><small>Order date: ${esc(orderText)}</small>${brands}<div class="receipt-summary-line">Brand count: ${calc.brandCount} · Total: ${money(calc.gross)}</div><div class="receipt-summary-line">Campaign support Charges: −${money(calc.charges)} · <b>Net paid: ${money(calc.net)}</b></div><button class="secondary" type="button" data-receipt="${esc(g.batchKey)}">${i===0?"Share latest receipt":"View / Share receipt"}</button></div>`;
- }).join(""):'<p class="hint">No paid receipts yet. Mark a payment as paid to see it here.</p>';
- box.querySelectorAll("[data-receipt]").forEach(e=>e.onclick=()=>shareReceipt(e.dataset.receipt));
+ let receiptBox=$("paymentReceipts");
+ if(!receiptBox){receiptBox=document.createElement("div");receiptBox.id="paymentReceipts";$("paymentQueue").after(receiptBox);}
+ receiptBox.innerHTML=groups.length?'<h3>Paid receipts — latest and history</h3>'+groups.map((g,i)=>{const calc=paymentBreakdown(g.items),dt=new Date(g.paidAt||g.items[0]?.paidAt||Date.now()),isLatest=groups.findIndex(x=>String(x.contact.id)===String(g.contact.id))===i;const stamp=dt.toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"})+" · "+dt.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",hour12:true});const brands=g.items.map(x=>`<div class="receipt-brand-line"><span>${esc(x.brandName||x.productName||"Brand")}</span><b>${money(x.amount)}</b></div>`).join("");return `<div class="item paid-receipt-card"><div class="sectionhead"><b>${esc(g.contact.name)}</b><span>${isLatest?"LATEST PAYMENT":"PREVIOUS RECEIPT"}</span></div><small>${stamp}</small>${brands}<div class="receipt-summary-line">Brand count: ${calc.brandCount} · Total: ${money(calc.gross)}</div><div class="receipt-summary-line">Campaign support Charges: −${money(calc.charges)} · <b>Net paid: ${money(calc.net)}</b></div><button class="secondary" type="button" data-receipt="${esc(g.batchKey)}">${isLatest?"Share latest receipt":"View / Share receipt"}</button></div>`;}).join(""):'';
+ receiptBox.querySelectorAll("[data-receipt]").forEach(e=>e.onclick=()=>shareReceipt(e.dataset.receipt));
 }
 function pay(ids, provider="cred"){
  const chosen=rows().filter(x=>ids.includes(x.id)&&x.status!=="Paid"); if(!chosen.length)return;
@@ -175,7 +120,7 @@ function importRows(records,fileName){
   if(!name||!Number.isFinite(amount)||amount<=0)return;
   const c=cs.find(x=>norm(x.name)===norm(name));
   if(!c)unmatched.push(name);
-  added.push({id:`pay-${Date.now()}-${i}-${Math.random().toString(36).slice(2,7)}`,contactId:c?.id||"",contactName:name,upiId:c?.upiId||"",brandName:get("Brand Name","Brand"),amount,orderDate:normalizeOrderDate(get("Order Date","OrderDate","Purchase Date","Date")),remarks:get("Remarks","Description","Narration"),status:"Pending",chargeEnabled:false,importedAt:new Date().toISOString(),sourceFile:fileName});
+  added.push({id:`pay-${Date.now()}-${i}-${Math.random().toString(36).slice(2,7)}`,contactId:c?.id||"",contactName:name,upiId:c?.upiId||"",brandName:get("Brand Name","Brand"),amount,remarks:get("Remarks","Description","Narration"),status:"Pending",chargeEnabled:false,importedAt:new Date().toISOString(),sourceFile:fileName});
  });
  if(!added.length){$("paymentImportStatus").textContent="No valid rows found. Required columns: Contact Name, Brand Name and Pending Amount.";return;}
  persist(old.concat(added));
@@ -198,8 +143,8 @@ async function importFile(){
  }catch(e){$("paymentImportStatus").textContent="Import failed: "+e.message;}
 }
 function exportCsv(){
- const head=["Contact Name","WhatsApp Number","UPI ID","Brand Name","Order Date","Total Product Amount","Campaign support Charges","Net Payable","Remarks","Status","Paid At","Imported At"];
- const lines=[head,...rows().map(x=>[x.contactName,(contacts().find(c=>String(c.id)===String(x.contactId))||{}).phone||"",x.upiId,x.brandName||x.productName||"",x.orderDate||"",x.amount,rowCharge(x),Number(x.amount)-rowCharge(x),x.remarks,x.status,x.paidAt,x.importedAt])].map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
+ const head=["Contact Name","WhatsApp Number","UPI ID","Brand Name","Total Product Amount","Campaign support Charges","Net Payable","Remarks","Status","Paid At","Imported At"];
+ const lines=[head,...rows().map(x=>[x.contactName,(contacts().find(c=>String(c.id)===String(x.contactId))||{}).phone||"",x.upiId,x.brandName||x.productName||"",x.amount,rowCharge(x),Number(x.amount)-rowCharge(x),x.remarks,x.status,x.paidAt,x.importedAt])].map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
  const a=document.createElement("a"),u=URL.createObjectURL(new Blob([lines],{type:"text/csv;charset=utf-8"}));a.href=u;a.download="deal-dhamaka-payment-register.csv";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
 }
 
@@ -223,63 +168,67 @@ function receiptText(contact,items){
 async function shareReceipt(batchKey){
  const group=receiptGroups().find(g=>String(g.batchKey)===String(batchKey));
  if(!group){alert("No paid entries found for this contact.");return;}
- const {contact,items}=group;
- const paidAt=new Date(group.paidAt||items[0]?.paidAt||Date.now());
- const dateText=paidAt.toLocaleDateString("en-IN",{day:"2-digit",month:"long",year:"numeric"});
- const timeText=paidAt.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",hour12:true});
- const orderDates=[...new Set(items.map(x=>normalizeOrderDate(x.orderDate)).filter(Boolean))];
- const orderText=orderDates.length===1?dateLabel(orderDates[0]):orderDates.length?orderDates.map(dateLabel).join(" · "):"Not provided";
- const template=localStorage.getItem("dealDhamakaReceiptTemplateV1")||$("receiptTemplateSelect")?.value||"luxury";
- const themes={
-  luxury:{bg1:"#10151d",bg2:"#1b2028",panel:"#171d25",accent:"#c7b28a",text:"#f2eee6",muted:"#b8b5ad",line:"#625744",title:"PAYMENT RECEIPT"},
-  minimal:{bg1:"#f4f5f8",bg2:"#e9edf3",panel:"#ffffff",accent:"#344a67",text:"#172235",muted:"#667085",line:"#cbd3df",title:"PAYMENT CONFIRMATION"},
-  vibrant:{bg1:"#17102b",bg2:"#28133c",panel:"#201634",accent:"#ff8eaa",text:"#fff4fb",muted:"#d1bdd8",line:"#79518a",title:"DEALS BY TA · PAID"}
- };
- const theme=themes[template]||themes.luxury;
- const width=900, top=54, rowH=66, footer=510, height=top+630+items.length*rowH+footer;
+ const {contact,items}=group, total=items.reduce((s,x)=>s+Number(x.amount||0),0);
+ const now=new Date(group.paidAt||items[0]?.paidAt||Date.now());
+ const dateText=now.toLocaleDateString("en-IN",{day:"2-digit",month:"long",year:"numeric"});
+ const timeText=now.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",hour12:true});
+ const width=900, top=54, rowH=66, footer=470, height=top+570+items.length*rowH+footer;
  const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
- const ctx=canvas.getContext("2d");if(!ctx){alert("Could not prepare receipt image on this device.");return;}
- const bg=ctx.createLinearGradient(0,0,width,height);bg.addColorStop(0,theme.bg1);bg.addColorStop(1,theme.bg2);
+ const ctx=canvas.getContext("2d");
+ if(!ctx){alert("Could not prepare receipt image on this device.");return;}
+ // Modern Luxury: quiet charcoal, warm ivory and restrained champagne details.
+ const bg=ctx.createLinearGradient(0,0,width,height);bg.addColorStop(0,"#10151d");bg.addColorStop(1,"#1b2028");
  ctx.fillStyle=bg;ctx.fillRect(0,0,width,height);
  const roundRect=(x,y,w,h,r)=>{ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();};
- roundRect(34,34,width-68,height-68,24);ctx.fillStyle=theme.panel;ctx.fill();ctx.strokeStyle=theme.accent;ctx.lineWidth=2;ctx.stroke();
- ctx.strokeStyle=template==="minimal"?"#dce2eb":"rgba(255,255,255,.12)";ctx.lineWidth=1;roundRect(49,49,width-98,height-98,18);ctx.stroke();
- ctx.fillStyle=theme.accent;ctx.fillRect(76,82,74,4);
- ctx.fillStyle=theme.text;ctx.font="600 43px Georgia, 'Times New Roman', serif";ctx.fillText("Deals by TA",76,151);
- ctx.fillStyle=theme.accent;ctx.font="600 20px Arial, sans-serif";ctx.letterSpacing="3px";ctx.fillText(theme.title,76,194);ctx.letterSpacing="0px";
- ctx.fillStyle=theme.text;ctx.font="600 30px Arial, sans-serif";ctx.fillText(String(contact.name||"Contact").slice(0,34),76,270);
- ctx.fillStyle=theme.muted;ctx.font="21px Arial, sans-serif";ctx.fillText("WhatsApp  "+String(contact.phone||"—"),76,309);
- const metaY=365;ctx.fillStyle=theme.accent;ctx.font="bold 17px Arial";ctx.fillText("ORDER DATE",76,metaY);ctx.fillText("PAYMENT DATE",475,metaY);
- ctx.fillStyle=theme.text;ctx.font="21px Arial";ctx.fillText(orderText.slice(0,32),76,metaY+34);ctx.fillText(dateText,475,metaY+34);
- ctx.fillStyle=theme.accent;ctx.font="bold 17px Arial";ctx.fillText("PAYMENT TIME",76,metaY+88);
- ctx.fillStyle=theme.text;ctx.font="21px Arial";ctx.fillText(timeText,76,metaY+120);
- let y=metaY+165;
- ctx.strokeStyle=theme.line;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(76,y);ctx.lineTo(width-76,y);ctx.stroke();
- y+=47;ctx.fillStyle=theme.accent;ctx.font="bold 18px Arial";ctx.fillText("BRAND / PRODUCT",76,y);ctx.textAlign="right";ctx.fillText("AMOUNT",width-76,y);ctx.textAlign="left";
- y+=22;ctx.strokeStyle=theme.line;ctx.beginPath();ctx.moveTo(76,y);ctx.lineTo(width-76,y);ctx.stroke();
+ roundRect(34,34,width-68,height-68,24);ctx.fillStyle="#171d25";ctx.fill();
+ ctx.strokeStyle="#8d7957";ctx.lineWidth=2;ctx.stroke();
+ // Slim accent rule and editorial heading.
+ ctx.fillStyle="#c7b28a";ctx.fillRect(76,82,74,4);
+ // Fine inner accent for a more polished, restrained luxury finish.
+ ctx.strokeStyle="rgba(199,178,138,.18)";ctx.lineWidth=1;roundRect(49,49,width-98,height-98,18);ctx.stroke();
+ ctx.fillStyle="#f2eee6";ctx.font="600 43px Georgia, 'Times New Roman', serif";ctx.fillText("Deals by TA",76,151);
+ ctx.fillStyle="#c7b28a";ctx.font="600 20px Arial, sans-serif";ctx.letterSpacing="3px";ctx.fillText("PAYMENT SUMMARY",76,194);ctx.letterSpacing="0px";
+ ctx.fillStyle="#eee9df";ctx.font="600 30px Arial, sans-serif";ctx.fillText(String(contact.name||"Contact").slice(0,34),76,270);
+ ctx.fillStyle="#b8b5ad";ctx.font="21px Arial, sans-serif";ctx.fillText("WhatsApp  "+String(contact.phone||"—"),76,309);
+ // Date and time are explicit and easy to read on the image.
+ const metaY=365;ctx.fillStyle="#a99a7d";ctx.font="bold 17px Arial";ctx.fillText("DATE",76,metaY);ctx.fillText("TIME",475,metaY);
+ ctx.fillStyle="#f0ece4";ctx.font="23px Arial";ctx.fillText(dateText,76,metaY+34);ctx.fillText(timeText,475,metaY+34);
+ let y=metaY+105;
+ ctx.strokeStyle="#625744";ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(76,y);ctx.lineTo(width-76,y);ctx.stroke();
+ y+=47;ctx.fillStyle="#bba982";ctx.font="bold 18px Arial";ctx.fillText("BRAND",76,y);ctx.textAlign="right";ctx.fillText("AMOUNT",width-76,y);ctx.textAlign="left";
+ y+=22;ctx.strokeStyle="#393f47";ctx.beginPath();ctx.moveTo(76,y);ctx.lineTo(width-76,y);ctx.stroke();
  for(const item of items){
-  y+=48;ctx.fillStyle=theme.text;ctx.font="23px Arial";let brand=String(item.brandName||item.productName||"Brand");
+  y+=48;ctx.fillStyle="#f0ece4";ctx.font="23px Arial";
+  let brand=String(item.brandName||item.productName||"Brand");
   while(ctx.measureText(brand).width>490&&brand.length>4)brand=brand.slice(0,-4)+"…";
   ctx.fillText(brand,76,y);ctx.textAlign="right";ctx.fillText(money(item.amount),width-76,y);ctx.textAlign="left";
-  y+=18;ctx.strokeStyle=theme.line;ctx.beginPath();ctx.moveTo(76,y);ctx.lineTo(width-76,y);ctx.stroke();
+  y+=18;ctx.strokeStyle="#303740";ctx.beginPath();ctx.moveTo(76,y);ctx.lineTo(width-76,y);ctx.stroke();
  }
  const calc=paymentBreakdown(items);
- y+=40;ctx.fillStyle=theme.accent;ctx.font="bold 18px Arial";ctx.fillText(`BRAND COUNT: ${calc.brandCount}`,76,y);
- y+=48;ctx.fillStyle=theme.text;ctx.font="22px Arial";ctx.fillText("TOTAL PRODUCT AMOUNT",76,y);ctx.textAlign="right";ctx.fillText(money(calc.gross),width-76,y);ctx.textAlign="left";
- y+=46;ctx.fillStyle=theme.accent;ctx.font="22px Arial";ctx.fillText("Campaign support Charges",76,y);ctx.textAlign="right";ctx.fillText("− "+money(calc.charges),width-76,y);ctx.textAlign="left";
- y+=50;ctx.fillStyle=theme.accent;ctx.font="bold 23px Arial";ctx.fillText("NET AMOUNT PAID",76,y);ctx.textAlign="right";ctx.fillStyle=theme.text;ctx.font="bold 34px Arial";ctx.fillText(money(calc.net),width-76,y+3);ctx.textAlign="left";
- y+=76;ctx.strokeStyle=theme.line;ctx.beginPath();ctx.moveTo(76,y);ctx.lineTo(width-76,y);ctx.stroke();
- y+=48;ctx.fillStyle=theme.muted;ctx.font="19px Arial";ctx.fillText("Thank you for your trust.",76,y);ctx.textAlign="right";ctx.fillStyle=theme.accent;ctx.font="italic 21px Georgia, serif";ctx.fillText("Deals by TA",width-76,y);ctx.textAlign="left";
- const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));if(!blob){alert("Could not prepare receipt image on this device.");return;}
+ y+=40;ctx.fillStyle="#bba982";ctx.font="bold 18px Arial";ctx.fillText(`BRAND COUNT: ${calc.brandCount}`,76,y);
+ y+=48;ctx.fillStyle="#f0ece4";ctx.font="22px Arial";ctx.fillText("TOTAL PRODUCT AMOUNT",76,y);
+ ctx.textAlign="right";ctx.fillText(money(calc.gross),width-76,y);ctx.textAlign="left";
+ y+=46;ctx.fillStyle="#c7b28a";ctx.font="22px Arial";ctx.fillText("Campaign support Charges",76,y);
+ ctx.textAlign="right";ctx.fillText("− "+money(calc.charges),width-76,y);ctx.textAlign="left";
+ y+=50;ctx.fillStyle="#c7b28a";ctx.font="bold 23px Arial";ctx.fillText("NET AMOUNT PAID",76,y);
+ ctx.textAlign="right";ctx.fillStyle="#f5f0e6";ctx.font="bold 34px Arial";ctx.fillText(money(calc.net),width-76,y+3);ctx.textAlign="left";
+ y+=76;ctx.strokeStyle="#625744";ctx.beginPath();ctx.moveTo(76,y);ctx.lineTo(width-76,y);ctx.stroke();
+ y+=48;ctx.fillStyle="#aaa69d";ctx.font="19px Arial";ctx.fillText("Thank you for your trust.",76,y);
+ ctx.textAlign="right";ctx.fillStyle="#c7b28a";ctx.font="italic 21px Georgia, serif";ctx.fillText("Deals by TA",width-76,y);ctx.textAlign="left";
+ y+=40;ctx.fillStyle="#777d83";ctx.font="15px Arial";ctx.fillText("A payment summary prepared for your records",76,y);
+ const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+ if(!blob){alert("Could not prepare receipt image on this device.");return;}
  const safeName=String(contact.name||"contact").replace(/[^a-z0-9]+/gi,"-");
  const file=new File([blob],`Deals-by-TA-Receipt-${safeName}.png`,{type:"image/png"});
- // Share the image only. No caption/text is passed to the iOS share sheet.
+ const message=receiptText(contact,items);
  if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){
-  try{await navigator.share({files:[file],title:"Deals by TA payment receipt"});return;}
+  try{await navigator.share({files:[file],title:"Deals by TA payment receipt",text:message});return;}
   catch(e){if(e.name==="AbortError")return;}
  }
  const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
- alert("Receipt image downloaded. Open WhatsApp, select the recipient and attach this image. No message text has been prefilled.");
+ const phone=String(contact.phone||"").replace(/\D/g,"");
+ if(phone)window.open("https://wa.me/"+phone+"?text="+encodeURIComponent(message),"_blank");
+ alert("Receipt image downloaded. WhatsApp opened with the summary text. Attach the downloaded PNG before sending.");
 }
 
 // Expose receipt sharing immediately so a contact timeline can share without
@@ -290,16 +239,10 @@ document.addEventListener("DOMContentLoaded",()=>{
  if(!$("payments"))return;
  $("paymentImportBtn").addEventListener("click",importFile);
  $("paymentExportBtn").addEventListener("click",exportCsv);
- $("receiptTemplateSelect")?.addEventListener("change",e=>localStorage.setItem("dealDhamakaReceiptTemplateV1",e.target.value));
  $("paymentFilter").addEventListener("change",render);
  $("paymentSearch").addEventListener("input",render);
  $("paymentDateFilter")?.addEventListener("change",render);
  $("paymentContactFilter")?.addEventListener("change",render);
- $("paymentContactFilter")?.addEventListener("change",e=>{
-  const id=e.target.value;
-  selectedContactFilters=id?new Set([String(id)]):new Set();
-  render();
- });
  $("paymentChargeMaster")?.addEventListener("change",e=>{const checked=e.target.checked;persist(rows().map(x=>x.status!=="Paid"?{...x,chargeEnabled:checked}:x));render();});
  const actionRow=document.createElement("div");actionRow.className="payment-bulk-actions";
  const b=document.createElement("button");b.id="paySelectedBtn";b.className="primary full";b.type="button";b.textContent="Pay selected with CRED (same contact)";b.addEventListener("click",()=>pay([...selected],"cred"));
