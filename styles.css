@@ -739,3 +739,7 @@ input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--gold
 .payment-data-tools{margin-top:12px;display:grid;gap:10px}
 .payment-data-tools .danger{background:rgba(150,45,55,.18);border:1px solid rgba(226,100,110,.55);color:#ffc4c8}
 .payment-data-tools .hint{margin:0}
+
+.payment-register-restore{margin-top:16px;padding:14px;border:1px solid rgba(199,178,138,.42);border-radius:14px;background:rgba(199,178,138,.055)}
+.payment-register-restore h4{margin:0 0 7px;color:#d8c49a}
+.payment-register-restore .hint{margin:7px 0 10px}

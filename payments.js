@@ -142,6 +142,65 @@ async function importFile(){
   }
  }catch(e){$("paymentImportStatus").textContent="Import failed: "+e.message;}
 }
+function parsePaymentCsv(text){
+ const lines=String(text||"").replace(/^\uFEFF/,"").split(/\r?\n/).filter(line=>line.trim());
+ if(!lines.length)return [];
+ const parseLine=line=>{const out=[];let value="",quoted=false;for(let i=0;i<line.length;i++){const ch=line[i];if(ch==='"'&&line[i+1]==='"'){value+='"';i++;}else if(ch==='"')quoted=!quoted;else if(ch===","&&!quoted){out.push(value);value="";}else value+=ch;}out.push(value);return out;};
+ const headers=parseLine(lines.shift()).map(x=>x.trim());
+ return lines.map(line=>{const cells=parseLine(line),row={};headers.forEach((h,i)=>row[h]=cells[i]??"");return row;});
+}
+function registerImportKey(x){
+ return [norm(x.contactName),norm(x.brandName),Number(x.amount||0).toFixed(2),norm(x.status),String(x.paidAt||""),String(x.importedAt||"")].join("|");
+}
+async function importRegisterCsv(){
+ const f=$("paymentRegisterCsvFile")?.files?.[0];
+ if(!f){alert("Choose an exported payment register CSV first.");return;}
+ try{
+  const records=parsePaymentCsv(await f.text());
+  if(!records.length)throw Error("The CSV has no payment rows.");
+  const headers=Object.keys(records[0]||{}).map(h=>norm(h));
+  const required=["contact name","brand name","total product amount","status"];
+  const missing=required.filter(h=>!headers.includes(h));
+  if(missing.length)throw Error("This does not look like an exported payment register. Missing columns: "+missing.join(", "));
+  const old=rows(),seen=new Set(old.map(registerImportKey)),added=[],duplicates=[],invalid=[],unmatched=[];
+  const cs=contacts();
+  records.forEach((r,i)=>{
+   const get=(...names)=>{const key=Object.keys(r).find(k=>names.some(n=>norm(k)===norm(n)));return key===undefined?"":String(r[key]??"").trim();};
+   const contactName=get("Contact Name"),brandName=get("Brand Name"),rawAmount=get("Total Product Amount");
+   const amount=Number(rawAmount.replace(/[₹,\s]/g,""));
+   const status=get("Status").toLowerCase()==="paid"?"Paid":"Pending";
+   if(!contactName||!brandName||!Number.isFinite(amount)||amount<=0){invalid.push(i+2);return;}
+   const paidAt=get("Paid At"),importedAt=get("Imported At");
+   const candidate={contactName,brandName,amount,status,paidAt,importedAt};
+   const key=registerImportKey(candidate);
+   if(seen.has(key)){duplicates.push(i+2);return;}
+   seen.add(key);
+   const matched=cs.find(c=>norm(c.name)===norm(contactName));
+   if(!matched)unmatched.push(contactName);
+   const charge=Number(get("Campaign support Charges").replace(/[₹,\s]/g,""))||0;
+   const net=Number(get("Net Payable").replace(/[₹,\s]/g,""));
+   added.push({
+    id:`pay-reg-${Date.now()}-${i}-${Math.random().toString(36).slice(2,7)}`,
+    contactId:matched?.id||"",contactName,upiId:get("UPI ID")||matched?.upiId||"",
+    brandName,amount,remarks:get("Remarks"),
+    status,chargeEnabled:status==="Paid"?charge>0:false,
+    appliedCharge:status==="Paid"?charge:undefined,
+    paidNetAmount:Number.isFinite(net)?net:amount-charge,
+    paidAt:status==="Paid"?(paidAt||new Date().toISOString()):"",
+    importedAt:importedAt||new Date().toISOString(),
+    sourceFile:f.name
+   });
+  });
+  if(!added.length){
+   $("paymentRegisterImportStatus").textContent=`No new rows imported. Duplicates skipped: ${duplicates.length}. Invalid rows skipped: ${invalid.length}.`;
+   return;
+  }
+  persist(old.concat(added));
+  const paidCount=added.filter(x=>x.status==="Paid").length,pendingCount=added.length-paidCount;
+  $("paymentRegisterImportStatus").textContent=`Register restored: ${added.length} rows (${pendingCount} pending, ${paidCount} paid). Product amount: ${money(added.reduce((s,x)=>s+x.amount,0))}. Duplicates skipped: ${duplicates.length}. Invalid rows skipped: ${invalid.length}. Unmatched contacts: ${[...new Set(unmatched)].join(", ")||"None"}.`;
+  render();
+ }catch(e){$("paymentRegisterImportStatus").textContent="Register import failed: "+e.message;}
+}
 function exportCsv(){
  const head=["Contact Name","WhatsApp Number","UPI ID","Brand Name","Total Product Amount","Campaign support Charges","Net Payable","Remarks","Status","Paid At","Imported At"];
  const lines=[head,...rows().map(x=>[x.contactName,(contacts().find(c=>String(c.id)===String(x.contactId))||{}).phone||"",x.upiId,x.brandName||x.productName||"",x.amount,rowCharge(x),Number(x.amount)-rowCharge(x),x.remarks,x.status,x.paidAt,x.importedAt])].map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
@@ -238,6 +297,7 @@ window.renderPayments=render;
 document.addEventListener("DOMContentLoaded",()=>{
  if(!$("payments"))return;
  $("paymentImportBtn").addEventListener("click",importFile);
+ $("paymentRegisterImportBtn")?.addEventListener("click",importRegisterCsv);
  $("paymentExportBtn").addEventListener("click",exportCsv);
  $("paymentFilter").addEventListener("change",render);
  $("paymentSearch").addEventListener("input",render);

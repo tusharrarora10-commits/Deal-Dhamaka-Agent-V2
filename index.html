@@ -264,8 +264,17 @@
       <input id="paymentExcelFile" type="file" accept=".xlsx,.xls,.csv">
     </label>
     <div id="paymentImportStatus" class="hint" aria-live="polite"></div>
-    <button class="primary full" id="paymentImportBtn" type="button">Import payment rows</button>
+    <button class="primary full" id="paymentImportBtn" type="button">Import new payment rows</button>
     <button class="secondary full" id="paymentExportBtn" type="button">Export payment register (CSV)</button>
+    <div class="payment-register-restore">
+      <h4>Restore from exported payment register CSV</h4>
+      <p class="hint">Use this option for a CSV previously exported from Deals by TA. It restores both Pending and Paid status, saved campaign support charges, payment date and imported date. Duplicate rows are skipped.</p>
+      <label class="filelabel">Choose payment register CSV
+        <input id="paymentRegisterCsvFile" type="file" accept=".csv,text/csv">
+      </label>
+      <button class="secondary full" id="paymentRegisterImportBtn" type="button">Import / restore payment register CSV</button>
+      <div id="paymentRegisterImportStatus" class="hint" aria-live="polite"></div>
+    </div>
     <div class="payment-data-tools">
       <button class="secondary full" id="paymentTemplateBtn" type="button">Download blank payment Excel template (CSV)</button>
       <button class="danger full" id="paymentClearBtn" type="button">Clear all payment data</button>
