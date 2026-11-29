@@ -111,36 +111,95 @@ function markPaid(ids){
  persist(rows().map(x=>ids.includes(x.id)?{...x,status:"Paid",paidAt,paymentBatchId:batchId,appliedCharge:rowCharge(x),paidNetAmount:Number(x.amount)-rowCharge(x)}:x));
  ids.forEach(x=>selected.delete(x));render();
 }
+function paymentHeaderKey(value){
+ return String(value??"").replace(/^\uFEFF/,"").trim().toLowerCase().replace(/[^a-z0-9]/g,"");
+}
+function paymentDateKey(value){
+ if(value===null||value===undefined||String(value).trim()==="")return "";
+ if(typeof value==="number"&&value>20000&&value<80000){
+  return new Date(Date.UTC(1899,11,30)+Math.round(value)*86400000).toISOString().slice(0,10);
+ }
+ const s=String(value).trim();
+ if(/^\d{4}-\d{2}-\d{2}/.test(s))return s.slice(0,10);
+ let m=s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+ if(m)return `${m[3]}-${String(m[2]).padStart(2,"0")}-${String(m[1]).padStart(2,"0")}`;
+ const d=new Date(s);return Number.isNaN(d.getTime())?"":d.toISOString().slice(0,10);
+}
+function paymentImportIdentity(x){
+ const contact=norm(x.contactName),brand=norm(x.brandName||x.productName);
+ const amount=(Math.round((Number(x.amount)||0)*100)/100).toFixed(2);
+ const orderDate=paymentDateKey(x.orderDate);
+ return [contact,brand,amount,orderDate].join("|");
+}
 function importRows(records,fileName){
- const cs=contacts(), old=rows(), added=[], unmatched=[];
+ const cs=contacts(),old=rows(),added=[],unmatched=[],duplicates=[],invalid=[];
+ const seen=new Map();
+ old.forEach(x=>{
+  const base=[norm(x.contactName),norm(x.brandName||x.productName),(Math.round((Number(x.amount)||0)*100)/100).toFixed(2)].join("|");
+  if(!seen.has(base))seen.set(base,new Set());
+  seen.get(base).add(paymentDateKey(x.orderDate));
+ });
+ const aliases={
+  contact:["contactname","name","contact","recipient","customer"],
+  brand:["brandname","brand"],
+  amount:["pendingamount","amount","paymentamount","payableamount","totalproductamount"],
+  orderDate:["orderdate","purchasedate"],
+  remarks:["remarks","description","narration"]
+ };
  records.forEach((r,i)=>{
-  const get=(...names)=>{const k=Object.keys(r).find(key=>names.some(n=>norm(n)===norm(key)));return k?String(r[k]??"").trim():"";};
-  const name=get("Contact Name","Name","Contact","Recipient","Customer");
-  const amount=Number(get("Pending Amount","Amount","Payment Amount","Payable Amount").replace(/[₹,\s]/g,""));
-  if(!name||!Number.isFinite(amount)||amount<=0)return;
+  const map=new Map(Object.entries(r||{}).map(([k,v])=>[paymentHeaderKey(k),v]));
+  const get=field=>{
+   for(const a of aliases[field])if(map.has(a))return map.get(a);
+   return "";
+  };
+  const name=String(get("contact")??"").trim();
+  const brand=String(get("brand")??"").trim();
+  const rawAmount=get("amount");
+  const amount=typeof rawAmount==="number"?rawAmount:Number(String(rawAmount??"").replace(/[₹,\s]/g,""));
+  const orderDate=paymentDateKey(get("orderDate"));
+  if(!name||!brand||!Number.isFinite(amount)||amount<=0){invalid.push(i+2);return;}
+  const candidate={contactName:name,brandName:brand,amount,orderDate};
+  const base=[norm(name),norm(brand),(Math.round(amount*100)/100).toFixed(2)].join("|");
+  const dateSet=seen.get(base);
+  if(dateSet&&(dateSet.has(orderDate)||dateSet.has("")||orderDate==="")){duplicates.push(i+2);return;}
+  if(!seen.has(base))seen.set(base,new Set());
+  seen.get(base).add(orderDate);
   const c=cs.find(x=>norm(x.name)===norm(name));
   if(!c)unmatched.push(name);
-  added.push({id:`pay-${Date.now()}-${i}-${Math.random().toString(36).slice(2,7)}`,contactId:c?.id||"",contactName:name,upiId:c?.upiId||"",brandName:get("Brand Name","Brand"),amount,remarks:get("Remarks","Description","Narration"),status:"Pending",chargeEnabled:false,importedAt:new Date().toISOString(),sourceFile:fileName});
+  added.push({
+   id:`pay-${Date.now()}-${i}-${Math.random().toString(36).slice(2,7)}`,
+   contactId:c?.id||"",contactName:name,upiId:c?.upiId||"",
+   brandName:brand,amount,orderDate,
+   remarks:String(get("remarks")??"").trim(),
+   status:"Pending",chargeEnabled:false,
+   importedAt:new Date().toISOString(),sourceFile:fileName
+  });
  });
- if(!added.length){$("paymentImportStatus").textContent="No valid rows found. Required columns: Contact Name, Brand Name and Pending Amount.";return;}
- persist(old.concat(added));
- $("paymentImportStatus").textContent=`Imported ${added.length} payment rows. Unmatched contacts: ${[...new Set(unmatched)].join(", ")||"None"}.`;
+ if(added.length)persist(old.concat(added));
+ const total=added.reduce((sum,x)=>sum+Number(x.amount||0),0);
+ const status=$("paymentImportStatus");
+ if(status)status.textContent=`Import complete: ${added.length} new rows (${money(total)}). Duplicates skipped: ${duplicates.length}. Invalid rows skipped: ${invalid.length}. Unmatched contacts: ${[...new Set(unmatched)].join(", ")||"None"}.`;
  render();
+ return {added:added.length,duplicates:duplicates.length,invalid:invalid.length};
 }
 async function importFile(){
- const f=$("paymentExcelFile").files[0];if(!f){alert("Choose an Excel or CSV file first.");return;}
+ const input=$("paymentExcelFile"),f=input?.files?.[0];
+ if(!f){alert("Choose an Excel or CSV file first.");return;}
  try{
+  let result;
   if(/\.csv$/i.test(f.name)){
-   const text=await f.text(), lines=text.split(/\r?\n/).filter(Boolean);
-   const parse=line=>{const out=[];let v="",q=false;for(let i=0;i<line.length;i++){const ch=line[i];if(ch==='"'&&line[i+1]==='"'){v+='"';i++;}else if(ch==='"')q=!q;else if(ch===","&&!q){out.push(v);v="";}else v+=ch;}out.push(v);return out;};
-   const heads=parse(lines.shift()).map(x=>x.replace(/^\uFEFF/,"").trim());
-   importRows(lines.map(l=>Object.fromEntries(parse(l).map((v,i)=>[heads[i],v]))),f.name);
+   result=importRows(parsePaymentCsv(await f.text()),f.name);
   }else{
    if(!window.XLSX)throw Error("Excel reader did not load. Reload the page or import a CSV.");
-   const wb=XLSX.read(await f.arrayBuffer(),{type:"array"}), ws=wb.Sheets[wb.SheetNames[0]];
-   importRows(XLSX.utils.sheet_to_json(ws,{defval:""}),f.name);
+   const wb=XLSX.read(await f.arrayBuffer(),{type:"array",cellDates:false});
+   const ws=wb.Sheets[wb.SheetNames[0]];
+   result=importRows(XLSX.utils.sheet_to_json(ws,{defval:"",raw:true,blankrows:false}),f.name);
   }
- }catch(e){$("paymentImportStatus").textContent="Import failed: "+e.message;}
+  if(result&&input)input.value="";
+ }catch(e){
+  const status=$("paymentImportStatus");
+  if(status)status.textContent="Import failed: "+(e?.message||String(e));
+ }
 }
 function parsePaymentCsv(text){
  const lines=String(text||"").replace(/^\uFEFF/,"").split(/\r?\n/).filter(line=>line.trim());
