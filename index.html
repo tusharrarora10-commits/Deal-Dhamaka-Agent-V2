@@ -259,13 +259,18 @@
   </div>
   <div class="card">
     <h3>1. Import Excel payment sheet</h3>
-    <p class="hint">Expected columns: Contact Name, Brand Name, Pending Amount. Optional: Remarks. WhatsApp number and UPI ID are taken from the matched saved contact. The app matches contact names against your saved contacts and retrieves their UPI ID.</p>
+    <p class="hint">Required columns: Contact Name, Brand Name, Pending Amount. Optional: Order Date (DD-MM-YYYY or YYYY-MM-DD) and Remarks. Duplicate rows are skipped automatically. WhatsApp number and UPI ID are taken from the matched saved contact. The app matches contact names against your saved contacts and retrieves their UPI ID.</p>
     <label class="filelabel">Choose Excel / CSV file
       <input id="paymentExcelFile" type="file" accept=".xlsx,.xls,.csv">
     </label>
     <div id="paymentImportStatus" class="hint" aria-live="polite"></div>
     <button class="primary full" id="paymentImportBtn" type="button">Import payment rows</button>
     <button class="secondary full" id="paymentExportBtn" type="button">Export payment register (CSV)</button>
+    <div class="payment-data-tools">
+      <button class="secondary full" id="paymentTemplateBtn" type="button">Download blank payment Excel template (CSV)</button>
+      <button class="danger full" id="paymentClearBtn" type="button">Clear all payment data</button>
+      <p class="hint">Clear removes payment queue rows, paid amounts, payment history and receipt records from this app. Contacts, products and other app data are not affected.</p>
+    </div>
   </div>
   <div class="card">
     <h3>2. Payment summary</h3>

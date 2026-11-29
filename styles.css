@@ -735,3 +735,7 @@ input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--gold
 .more-tile-grid button small{font-size:11px;line-height:1.35;color:#aebbd0}
 .more-back{margin:4px 0 14px}
 .more-back button{width:auto}
+
+.payment-data-tools{margin-top:12px;display:grid;gap:10px}
+.payment-data-tools .danger{background:rgba(150,45,55,.18);border:1px solid rgba(226,100,110,.55);color:#ffc4c8}
+.payment-data-tools .hint{margin:0}
