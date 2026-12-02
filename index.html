@@ -236,7 +236,7 @@
 </section>
 
 <section id="refunds" class="page">
-  <div class="group-subnav" data-group="finance"><button data-page="payments">Payment queue</button><button data-page="refunds" class="active">Refunds</button></div>
+  <div class="group-subnav" data-group="finance"><button data-page="payments">Payment queue</button><button data-page="paid-history">Paid History</button><button data-page="refunds" class="active">Refunds</button></div>
   <div class="sectionhead"><div><h2>Refunds</h2><p>Review eligible shared products and mark refunds</p></div><button class="secondary" id="refreshRefunds" type="button">Refresh</button></div>
   <div class="card refund-summary-card">
     <h3>Refund summary</h3>
@@ -253,7 +253,7 @@
 
 
 <section id="payments" class="page">
-  <div class="group-subnav" data-group="finance"><button data-page="payments" class="active">Payment queue</button><button data-page="refunds">Refunds</button></div>
+  <div class="group-subnav" data-group="finance"><button data-page="payments" class="active">Payment queue</button><button data-page="paid-history">Paid History</button><button data-page="refunds">Refunds</button></div>
   <div class="sectionhead">
     <div><h2>Payments</h2><p>Import pending payments from Excel and pay using saved contact UPI IDs. Campaign support Charges are deducted once per brand/payment row.</p></div>
   </div>
@@ -306,6 +306,15 @@
     <input id="paymentSearch" type="search" placeholder="Search contact or brand" aria-label="Search payment queue">
     <div class="payment-filter-row"><label>Date <input id="paymentDateFilter" type="date"></label><label>Contact <select id="paymentContactFilter"><option value="">All contacts</option></select></label></div>
     <div id="paymentQueue"></div>
+  </div>
+</section>
+<section id="paid-history" class="page">
+  <div class="group-subnav" data-group="finance"><button data-page="payments">Payment queue</button><button data-page="paid-history" class="active">Paid History</button><button data-page="refunds">Refunds</button></div>
+  <div class="sectionhead">
+    <div><h2>Paid History</h2><p>All completed payments, grouped by contact. Open a name to view and share its receipts.</p></div>
+  </div>
+  <div class="card paid-history-card">
+    <div id="paidHistoryList" class="paid-history-list" aria-live="polite"></div>
   </div>
 </section>
 <section id="settings" class="page">

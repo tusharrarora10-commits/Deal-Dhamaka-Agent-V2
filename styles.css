@@ -743,3 +743,26 @@ input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--gold
 .payment-register-restore{margin-top:16px;padding:14px;border:1px solid rgba(199,178,138,.42);border-radius:14px;background:rgba(199,178,138,.055)}
 .payment-register-restore h4{margin:0 0 7px;color:#d8c49a}
 .payment-register-restore .hint{margin:7px 0 10px}
+
+
+/* Deals by TA — name-wise paid history */
+.paid-history-card{padding:16px}
+.paid-history-list{display:grid;gap:12px}
+.paid-history-person{border:1px solid var(--line,#34445b);border-radius:18px;overflow:hidden;background:rgba(255,255,255,.025)}
+.paid-history-person-head{width:100%;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:18px 16px;background:transparent;color:inherit;border:0;text-align:left;cursor:pointer;min-height:78px}
+.paid-history-person-info{display:grid;gap:5px;min-width:0}
+.paid-history-person-info b{font-size:1.02rem;font-weight:750}
+.paid-history-person-info small{color:var(--muted,#9aa8ba);font-size:.86rem;line-height:1.35}
+.paid-history-arrow{font-size:2rem;line-height:1;color:var(--accent,#c8ad78);font-weight:400;flex:0 0 auto;padding:0 5px}
+.paid-history-receipts{padding:0 14px 14px;border-top:1px solid rgba(150,165,180,.16)}
+.paid-history-receipt{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 2px;border-bottom:1px solid rgba(150,165,180,.14)}
+.paid-history-receipt:last-child{border-bottom:0}
+.paid-history-receipt>div{display:grid;gap:4px}
+.paid-history-receipt small{color:var(--muted,#9aa8ba)}
+.paid-history-receipt button{white-space:nowrap;min-width:116px}
+@media(max-width:520px){
+ .paid-history-card{padding:12px}
+ .paid-history-person-head{padding:16px 12px}
+ .paid-history-receipt{align-items:flex-start;flex-direction:column}
+ .paid-history-receipt button{width:100%}
+}
