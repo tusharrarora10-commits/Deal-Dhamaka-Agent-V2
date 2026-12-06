@@ -373,10 +373,9 @@ async function shareReceipt(batchKey){
  txt("PAYMENT TIME",560,414,20,gold,"700");txt(time,560,458,27,white);
  ctx.beginPath();ctx.moveTo(78,500);ctx.lineTo(986,500);ctx.strokeStyle=gold;ctx.lineWidth=2;ctx.stroke();
  // Three-column product table
- // Center each table heading within its own column, matching the approved reference.
- txt("ORDER DATE",209,tableTop,21,gold,"700","center");
- txt("BRAND",590,tableTop,21,gold,"700","center");
- txt("AMOUNT",913,tableTop,21,gold,"700","center");
+ txt("ORDER DATE",80,tableTop,21,gold,"700");
+ txt("BRAND",360,tableTop,21,gold,"700");
+ txt("AMOUNT",986,tableTop,21,gold,"700","right");
  ctx.beginPath();ctx.moveTo(78,tableTop+25);ctx.lineTo(986,tableTop+25);ctx.strokeStyle="#718096";ctx.lineWidth=1.2;ctx.stroke();
  let y=firstRowY;
  const dateFont=items.length>16?20:23, itemFont=items.length>16?21:24;
@@ -384,10 +383,9 @@ async function shareReceipt(batchKey){
   const orderDate=formatPaymentDate(it.orderDate);
   const label=String(it.brandName||it.productName||"Product").trim();
   const maxChars=items.length>16?34:42;
-  // Center all row values horizontally inside the Order Date, Brand and Amount columns.
-  txt(orderDate,209,y,dateFont,white,"400","center");
-  txt(label.length>maxChars?label.slice(0,maxChars-1)+"…":label,590,y,itemFont,white,"400","center");
-  txt(money(it.amount),913,y,itemFont,white,"400","center");
+  txt(orderDate,80,y,dateFont,white,"400");
+  txt(label.length>maxChars?label.slice(0,maxChars-1)+"…":label,360,y,itemFont,white,"400");
+  txt(money(it.amount),986,y,itemFont,white,"400","right");
   y+=rowH;
   ctx.beginPath();ctx.moveTo(78,y-26);ctx.lineTo(986,y-26);ctx.strokeStyle="#39485d";ctx.lineWidth=1;ctx.stroke();
  });

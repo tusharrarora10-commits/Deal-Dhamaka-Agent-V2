@@ -6,5 +6,3 @@
 - Each payment item uses its own order date; no separate/misleading aggregate order-date field is shown.
 - Payment date/time, brand count, gross product amount, campaign support charges, net amount paid and footer remain dynamic.
 - Existing cloud reconciliation, realtime/polling fallback and payment-status protection from the base package are retained.
-
-- Table headers and all row values are horizontally center-aligned within their respective columns.
