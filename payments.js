@@ -32,7 +32,7 @@ function renderLatestReceiptSummaries(groups){
  });
  const latest=[...latestByContact.values()].sort((a,b)=>new Date(b.paidAt||0)-new Date(a.paidAt||0));
  const block=document.createElement("section");block.className="payment-latest-receipts card";
- block.innerHTML='<h3>Latest payment receipt summary</h3><p class="hint">Most recent paid receipt for each contact</p>'+latest.map(g=>{
+ block.innerHTML='<h3>Latest payment receipt summary</h3><p class="hint">Most recent paid receipt for the selected contact</p>'+latest.map(g=>{
   const b=paymentBreakdown(g.items),d=new Date(g.paidAt||Date.now());
   const orderDates=[...new Set(g.items.map(x=>formatPaymentDate(x.orderDate)).filter(x=>x!=="Not recorded"))];
   return `<article class="payment-latest-receipt">
@@ -95,7 +95,12 @@ document.querySelectorAll("[data-inline-receipt]").forEach(e=>e.onclick=()=>shar
   const text=norm([g.contact?.name,...g.items.map(x=>x.brandName||x.productName||"")].join(" "));
   return (!dateFilter||day===dateFilter)&&(!contactFilter||String(g.contactId)===contactFilter)&&(!query||text.includes(query));
  });
- renderLatestReceiptSummaries(receiptGroups());
+ // Only show the latest receipt belonging to the currently selected contact.
+ // If no contact is selected, keep this section hidden rather than listing every contact.
+ const selectedContactId=$("paymentContactFilter")?.value||"";
+ renderLatestReceiptSummaries(selectedContactId
+  ? receiptGroups().filter(g=>String(g.contactId)===String(selectedContactId))
+  : []);
  renderPaidHistory();
 }
 function pay(ids, provider="cred"){
