@@ -766,3 +766,30 @@ input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--gold
  .paid-history-receipt{align-items:flex-start;flex-direction:column}
  .paid-history-receipt button{width:100%}
 }
+
+
+/* Payment queue latest receipt summary */
+.payment-latest-receipts{margin:14px 0 18px;padding:16px;border:1px solid #35465f;border-radius:18px;background:#101c30;color:#f2f4f8}
+.payment-latest-receipts>h4{margin:0 0 12px;color:#e8c47a;font-size:1rem}
+.payment-latest-receipt{padding:14px;margin:10px 0;border:1px solid #35465f;border-radius:14px;background:#142238}
+.payment-latest-head{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:10px}
+.payment-latest-head b{font-size:1rem}.payment-latest-head small{color:#aebbd0}
+.payment-latest-brands{display:grid;gap:6px;margin:8px 0 12px}
+.payment-latest-brands span{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid rgba(180,195,215,.14);font-size:.9rem}
+.payment-latest-total{display:grid;gap:7px;margin:12px 0}
+.payment-latest-total span{display:flex;justify-content:space-between;gap:12px;color:#bdc8d8;font-size:.9rem}
+.payment-latest-total .net{padding-top:9px;border-top:1px solid #a98d5b;color:#e8c47a;font-weight:800}
+.imported-total-kpi{border-color:#a98d5b!important;background:linear-gradient(135deg,rgba(111,81,35,.42),rgba(20,31,49,.95))!important}
+
+/* Payment summary report: latest receipt cards below the payment queue */
+.payment-latest-receipts{margin-top:18px;padding:18px;border:1px solid #34445d;border-radius:22px;background:#101b2c}
+.payment-latest-receipts h3{margin:0 0 5px;color:#f0d08d}
+.payment-latest-receipt{margin-top:14px;padding:16px;border:1px solid #34445d;border-radius:17px;background:#111e31}
+.payment-latest-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.payment-latest-head b{font-size:1.05rem}.payment-latest-head small{color:#aebbd0;text-align:right}
+.payment-latest-brands{display:grid;gap:7px;margin:10px 0;color:#dce4f2}
+.payment-latest-brands span{padding-bottom:7px;border-bottom:1px solid #34445d}
+.payment-latest-total{display:grid;gap:7px;margin:12px 0;color:#c8d2e2}
+.payment-latest-total span{display:flex;justify-content:space-between;gap:12px}
+.payment-latest-total .net{padding-top:9px;border-top:1px solid #8d7447;color:#f0d08d;font-weight:800}
+.payment-latest-receipt button{margin-top:8px}
