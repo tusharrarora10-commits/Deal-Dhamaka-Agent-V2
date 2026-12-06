@@ -8,7 +8,7 @@ let client=null,workspaceId=null,user=null,busy=false,syncing=false,channel=null
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function status(s,type){const e=$('ddCloudStatus');if(e){e.textContent=s;e.dataset.type=type||'info';}}
-function setBusy(v){busy=v;['ddCloudSignIn','ddCloudSignOut','ddCloudBackup','ddCloudImport','ddCloudRefresh','ddCloudDiagnose','ddCloudWriteTest','ddCloudReset'].forEach(id=>{if($(id))$(id).disabled=v;});}
+function setBusy(v){busy=v;['ddCloudSignIn','ddCloudSignOut','ddCloudBackup','ddCloudImport','ddCloudRefresh','ddCloudDiagnose','ddCloudWriteTest'].forEach(id=>{if($(id))$(id).disabled=v;});}
 function normalize(x){return {contacts:Array.isArray(x.contacts)?x.contacts:[],products:Array.isArray(x.products)?x.products:[],shares:Array.isArray(x.shares)?x.shares:[],activity:Array.isArray(x.activity)?x.activity:[],templates:Array.isArray(x.templates)?x.templates:[]};}
 function local(){try{return normalize(JSON.parse(localStorage.getItem(KEY)||'{}'));}catch(_){return normalize({});}}
 function waTemplates(){try{const a=JSON.parse(localStorage.getItem(TEMPLATE_KEY)||'[]');return Array.isArray(a)?a:[];}catch(_){return [];}}
@@ -148,14 +148,16 @@ async function migrate(){
  }catch(e){const msg=errorText(e);status('Reconciliation paused safely: '+msg+'. Existing cloud rows and local data were preserved. You can run Resume / reconcile again.','error');alert('Reconciliation paused safely:\n\n'+msg+'\n\nExisting cloud rows and local data were preserved. You can run Resume / reconcile again.');}finally{setBusy(false);}
 }
 async function inspect(){if(busy||!client||!user||!workspaceId)return;setBusy(true);try{const c=await counts();status('Connected. Cloud counts — '+Object.entries(c).map(([k,v])=>k+': '+v).join(' · ')+(syncing?' · Real-time sync listening':' · Real-time sync not started; import or load cloud first.'),'success');}catch(e){status('Cloud check failed: '+errorText(e),'error');}finally{setBusy(false);}}
-function replaceLocalRows(k,rows){
- const values=(rows||[]).map(row=>row.payload).filter(x=>x&&typeof x==='object');
- const current=local();
- current[k]=values;
- syncing=true;
- try{localStorage.setItem(KEY,JSON.stringify(current));}finally{syncing=false;}
+function mergeCloudRows(k,rows){
+ const current=local(),arr=current[k]||[],byId=new Map(arr.map((x,i)=>[String(x?.id??'__missing_'+i),x]));
+ for(const row of rows||[]){const payload=row.payload;if(!payload||typeof payload!=='object')continue;const id=String(payload.id??row.id);byId.set(id,payload);}
+ current[k]=Array.from(byId.values());
+ syncing=true;try{localStorage.setItem(KEY,JSON.stringify(current));}finally{syncing=false;}
 }
+let pullInFlight=null;
 async function pullAll(){
+ if(pullInFlight)return pullInFlight;
+ pullInFlight=(async()=>{
  const cloudBaseline={contacts:[],products:[],shares:[],activity:[],templates:[]};
  for(const [k,t] of Object.entries(TABLES)){
   const {data,error}=await withTimeout(client.from(t).select('id,payload,updated_at').eq('workspace_id',workspaceId),'Load '+t);
@@ -164,66 +166,23 @@ async function pullAll(){
    const wa=(data||[]).filter(r=>r.payload&&r.payload._source===TEMPLATE_KEY);
    const appRows=(data||[]).filter(r=>!(r.payload&&r.payload._source===TEMPLATE_KEY));
    const cleanWa=wa.map(r=>{const x={...r.payload};delete x._source;return x;});
-   syncing=true;
-   try{
-    // Cloud is authoritative after login: the second device must show the same
-    // template set, including an intentionally empty set.
-    localStorage.setItem(TEMPLATE_KEY,JSON.stringify(cleanWa));
-   }finally{syncing=false;}
-   replaceLocalRows(k,appRows);
+   if(wa.length){syncing=true;try{localStorage.setItem(TEMPLATE_KEY,JSON.stringify(cleanWa));}finally{syncing=false;}}
+   mergeCloudRows(k,appRows);
    cloudBaseline[k]=appRows.map(r=>r.payload).filter(x=>x&&typeof x==='object');
   } else {
-   replaceLocalRows(k,data||[]);
+   mergeCloudRows(k,data||[]);
    cloudBaseline[k]=(data||[]).map(r=>r.payload).filter(x=>x&&typeof x==='object');
   }
  }
+ // Keep a cloud-only baseline so any local-only records are detected and uploaded
+ // after sync starts, instead of being silently treated as already synchronized.
  baseline=cloudBaseline;
  window.dispatchEvent(new CustomEvent('deal-dhamaka-data-updated'));
+ if(syncing)schedulePush();
+ })();
+ try{return await pullInFlight;}finally{pullInFlight=null;}
 }
-async function pushChanges(){
- if(!syncing||!client||!workspaceId||!user)return;
- const now=local();
- for(const k of Object.keys(TABLES)){
-  const old=new Map((baseline[k]||[]).map((r,i)=>[String(r?.id??'__missing_'+i),r]));
-  const present=new Set(now[k].map((r)=>String(r?.id??'')).filter(Boolean));
-  // Upload inserts/updates.
-  for(let i=0;i<now[k].length;i++){
-   const r=now[k][i],id=String(r?.id??'');
-   if(!id)continue;
-   if(JSON.stringify(old.get(id))!==JSON.stringify(r))await upsertOne(k,r,i);
-  }
-  // Propagate deletions only for records known to have existed in the last
-  // confirmed cloud baseline. This avoids deleting unrelated cloud rows.
-  for(const id of old.keys()){
-   if(!present.has(id)){
-    const {error}=await withTimeout(client.from(TABLES[k]).delete().eq('workspace_id',workspaceId).eq('id',id),'Delete '+k+' record');
-    if(error)throw new Error('Cloud delete failed for '+k+' record '+id+': '+errorText(error));
-   }
-  }
- }
- // Sync WhatsApp templates as their own localStorage collection.
- const wa=waTemplates();
- const oldWa=new Map((baseline.__waTemplates||[]).map((r,i)=>[String(r?.id??'__missing_'+i),r]));
- const presentWa=new Set(wa.map((r,i)=>String(r?.id??'template-'+i)));
- for(let i=0;i<wa.length;i++){
-  const item=wa[i],id='whatsapp-template-'+idOf(item,'template',i);
-  const key=String(item?.id??'template-'+i);
-  if(JSON.stringify(oldWa.get(key))!==JSON.stringify(item)){
-   const {error}=await client.from(TABLES.templates).upsert({workspace_id:workspaceId,id,payload:{...item,_source:TEMPLATE_KEY},updated_at:new Date().toISOString(),updated_by:user.id},{onConflict:'workspace_id,id'});
-   if(error)throw new Error('WhatsApp template sync failed: '+errorText(error));
-  }
- }
- for(const [key,item] of oldWa){
-  if(!presentWa.has(key)){
-   const i=Number(key.startsWith('template-')?key.slice(9):-1);
-   const id='whatsapp-template-'+(item?.id!=null?String(item.id):'template-'+(i>=0?i:0));
-   const {error}=await client.from(TABLES.templates).delete().eq('workspace_id',workspaceId).eq('id',id);
-   if(error)throw new Error('WhatsApp template delete failed: '+errorText(error));
-  }
- }
- baseline=JSON.parse(JSON.stringify(now));
- baseline.__waTemplates=JSON.parse(JSON.stringify(wa));
-}
+async function pushChanges(){if(!syncing||!client||!workspaceId||!user)return;const now=local();for(const k of Object.keys(TABLES)){const old=new Map((baseline[k]||[]).map((r,i)=>[String(r?.id??'__missing_'+i),JSON.stringify(r)]));for(let i=0;i<now[k].length;i++){const r=now[k][i],id=String(r?.id??'');if(!id)continue;if(old.get(id)!==JSON.stringify(r)){await upsertOne(k,r,i);}}}for(const [i,item] of waTemplates().entries()){const id='whatsapp-template-'+idOf(item,'template',i);const {error}=await client.from(TABLES.templates).upsert({workspace_id:workspaceId,id,payload:{...item,_source:TEMPLATE_KEY},updated_at:new Date().toISOString(),updated_by:user.id},{onConflict:'workspace_id,id'});if(error)throw new Error('WhatsApp template sync failed: '+errorText(error));}baseline=JSON.parse(JSON.stringify(now));}
 let pushTimer=null;function schedulePush(){if(!syncing||busy)return;clearTimeout(pushTimer);pushTimer=setTimeout(()=>pushChanges().catch(e=>status('Sync write failed: '+errorText(e)+'. Local changes remain on this device.','error')),700);}
 function startSync(){if(!client||!workspaceId||!user||channel)return;syncing=true;channel=client.channel('deal-dhamaka-workspace-'+workspaceId);for(const t of Object.values(TABLES))channel.on('postgres_changes',{event:'*',schema:'public',table:t,filter:'workspace_id=eq.'+workspaceId},async()=>{try{await pullAll();}catch(e){status('Realtime refresh failed: '+errorText(e),'error');}});channel.subscribe(s=>{if(s==='SUBSCRIBED')status('Real-time sync is listening for shared changes.','success');else if(s==='CHANNEL_ERROR'||s==='TIMED_OUT')status('Realtime subscription status: '+s+'. Verify Supabase Realtime is enabled for dd_* tables.','error');});}
 async function clearCloudAndPublishLocal(){
@@ -270,7 +229,6 @@ async function clearCloudAndPublishLocal(){
   const expected={contacts:localCounts.contacts,products:localCounts.products,shares:localCounts.shares,activity:localCounts.activity,templates:localCounts.templates};
   if(Object.keys(expected).some(k=>verified[k]!==expected[k]))throw new Error('Upload verification mismatch. Expected '+JSON.stringify(expected)+'; cloud now has '+JSON.stringify(verified)+'. Local data remains preserved. Do not load cloud data until reviewed.');
   baseline=JSON.parse(JSON.stringify(snapshot));
-  baseline.__waTemplates=JSON.parse(JSON.stringify(templates));
   baseline.templates=(await client.from(TABLES.templates).select('id,payload').eq('workspace_id',workspaceId)).data?.filter(r=>!(r.payload&&r.payload._source===TEMPLATE_KEY)).map(r=>r.payload)||[];
   startSync();
   window.dispatchEvent(new CustomEvent('deal-dhamaka-data-updated'));
@@ -283,16 +241,7 @@ async function clearCloudAndPublishLocal(){
  }finally{setBusy(false);}
 }
 async function loadCloud(){if(busy||!client||!user||!workspaceId)return;setBusy(true);try{const c=await counts();if(total(c)===0){status('Cloud is empty. Use migration only after confirming the latest backup.','info');return;}if(!confirm('Load shared cloud records into this browser? Existing local records with matching IDs will be refreshed; local-only records are preserved.'))return;await pullAll();startSync();schedulePush();status('Cloud data loaded. Local-only records are being uploaded; real-time sync subscription started.','success');}catch(e){status('Cloud load failed: '+errorText(e),'error');}finally{setBusy(false);}}
-async function signIn(e){e.preventDefault();if(busy)return;setBusy(true);try{await ensure();const {data,error}=await client.auth.signInWithPassword({email:$('ddCloudEmail').value.trim(),password:$('ddCloudPassword').value});if(error)throw error;user=data.user;await findWorkspace();$('ddCloudIdentity').textContent='Signed in as '+user.email+' · workspace verified';$('ddCloudLoginForm').hidden=true;$('ddCloudActions').hidden=false;const cloudCounts=await counts();
- if(total(cloudCounts)>0){
-  status('Signed in. Downloading the shared cloud data to this device…','info');
-  await pullAll();
-  baseline.__waTemplates=waTemplates().map(x=>JSON.parse(JSON.stringify(x)));
-  startSync();
-  status('Signed in. Shared cloud data loaded; automatic two-way sync is active on this device.','success');
- }else{
-  status('Signed in. This workspace cloud is empty. On the device with your latest local data, download a backup and choose “Clear old cloud & sync this device” to publish it.','info');
- }}catch(e2){status('Sign-in/setup failed: '+errorText(e2),'error');}finally{setBusy(false);}}
+async function signIn(e){e.preventDefault();if(busy)return;setBusy(true);try{await ensure();const {data,error}=await client.auth.signInWithPassword({email:$('ddCloudEmail').value.trim(),password:$('ddCloudPassword').value});if(error)throw error;user=data.user;await findWorkspace();$('ddCloudIdentity').textContent='Signed in as '+user.email+' · workspace verified';$('ddCloudLoginForm').hidden=true;$('ddCloudActions').hidden=false;status('Signed in. Existing cloud data has NOT been loaded. Download a backup, then use “Clear old cloud & sync this device” to replace it with this device’s local data.','success');}catch(e2){status('Sign-in/setup failed: '+errorText(e2),'error');}finally{setBusy(false);}}
 async function signOut(){if(!client)return;setBusy(true);try{if(channel){await client.removeChannel(channel);channel=null;}syncing=false;await client.auth.signOut();user=null;workspaceId=null;$('ddCloudLoginForm').hidden=false;$('ddCloudActions').hidden=true;$('ddCloudIdentity').textContent='Not signed in';status('Signed out. Local app data remains on this device.','info');}catch(e){status(errorText(e),'error');}finally{setBusy(false);}}
 async function restoreSession(){
  try{
@@ -304,16 +253,7 @@ async function restoreSession(){
   if($('ddCloudIdentity'))$('ddCloudIdentity').textContent='Signed in as '+(user.email||'account')+' · session restored';
   if($('ddCloudLoginForm'))$('ddCloudLoginForm').hidden=true;if($('ddCloudActions'))$('ddCloudActions').hidden=false;
   await findWorkspace();
-  const cloudCounts=await counts();
-  if(total(cloudCounts)>0){
-   status('Restored session. Loading shared cloud data…','info');
-   await pullAll();
-   baseline.__waTemplates=waTemplates().map(x=>JSON.parse(JSON.stringify(x)));
-   startSync();
-   status('Session restored. Shared cloud data loaded; automatic two-way sync is active.','success');
-  }else{
-   status('Session restored. Cloud workspace is empty. Publish the latest local data from the primary device using “Clear old cloud & sync this device”.','info');
-  }
+  status('Supabase session restored. Cloud data was left untouched and was NOT downloaded. Review your local backup, then run “Clear old cloud & sync this device” when ready.','success');
  }catch(e){
   // Do not sign out or clear the persisted auth session because a workspace/network
   // startup error is not proof that the credentials expired.
@@ -323,9 +263,19 @@ async function restoreSession(){
  }
 }
 
-function mount(){const settings=$('settings');if(!settings||$('ddCloudCard'))return;const card=document.createElement('div');card.className='card';card.id='ddCloudCard';card.innerHTML='<h3>Shared Cloud</h3><p class="hint">Sign in once to keep this browser connected. After the first cloud reset, sign-in automatically loads shared data and starts two-way sync. Use the reset only once, on the device holding your latest local data.</p><p id="ddCloudIdentity">Not signed in</p><div id="ddCloudStatus" role="status" aria-live="polite">Supabase is configured. Sign in to continue.</div><form id="ddCloudLoginForm"><label>Email<input id="ddCloudEmail" type="email" autocomplete="username" required></label><label>Password<input id="ddCloudPassword" type="password" autocomplete="current-password" required></label><button class="primary full" id="ddCloudSignIn" type="submit">Sign in to Supabase</button></form><div id="ddCloudActions" hidden><button class="secondary full" id="ddCloudBackup" type="button">Download local backup</button><button class="danger full" id="ddCloudReset" type="button">Clear old cloud &amp; sync this device</button><button class="secondary full" id="ddCloudSignOut" type="button">Sign out</button></div><p class="hint">Reset affects only the signed-in workspace and the five app tables: contacts, products, shares, activity and WhatsApp templates. It keeps local records on this device. After successful verification, automatic two-way sync starts. Sign in on other devices using this updated build.</p>';settings.appendChild(card);$('ddCloudLoginForm').addEventListener('submit',signIn);$('ddCloudSignOut').addEventListener('click',signOut);$('ddCloudBackup').addEventListener('click',()=>backup().then(()=>status('Local backup download started.','success')).catch(e=>status(errorText(e),'error')));$('ddCloudReset').addEventListener('click',clearCloudAndPublishLocal);}
+function mount(){const settings=$('settings');if(!settings||$('ddCloudCard'))return;const card=document.createElement('div');card.className='card';card.id='ddCloudCard';card.innerHTML='<h3>Shared Cloud</h3><p class="hint">Sign in once to keep this browser connected. Cloud records are never downloaded automatically. When ready, clear the old workspace data and publish only the local data on this device.</p><p id="ddCloudIdentity">Not signed in</p><div id="ddCloudStatus" role="status" aria-live="polite">Supabase is configured. Sign in to continue.</div><form id="ddCloudLoginForm"><label>Email<input id="ddCloudEmail" type="email" autocomplete="username" required></label><label>Password<input id="ddCloudPassword" type="password" autocomplete="current-password" required></label><button class="primary full" id="ddCloudSignIn" type="submit">Sign in to Supabase</button></form><div id="ddCloudActions" hidden><button class="secondary full" id="ddCloudBackup" type="button">Download local backup</button><button class="danger full" id="ddCloudReset" type="button">Clear old cloud &amp; sync this device</button><button class="secondary full" id="ddCloudSignOut" type="button">Sign out</button></div><p class="hint">Reset affects only the signed-in workspace and the five app tables: contacts, products, shares, activity and WhatsApp templates. It keeps local records on this device. After successful verification, real-time sync starts from this newly uploaded dataset. Do not use an older app build on another device after the reset.</p>';settings.appendChild(card);$('ddCloudLoginForm').addEventListener('submit',signIn);$('ddCloudSignOut').addEventListener('click',signOut);$('ddCloudBackup').addEventListener('click',()=>backup().then(()=>status('Local backup download started.','success')).catch(e=>status(errorText(e),'error')));$('ddCloudReset').addEventListener('click',clearCloudAndPublishLocal);}
 
 // Observe legacy writes so existing app scripts remain compatible. Sync writes only changed records; deletes are intentionally not propagated automatically.
-const originalSet=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){originalSet.call(this,k,v);if(syncing&&(k===KEY||k===TEMPLATE_KEY))schedulePush();};
+const originalSet=Storage.prototype.setItem;
+Storage.prototype.setItem=function(k,v){
+ originalSet.call(this,k,v);
+ if(syncing&&(k===KEY||k===TEMPLATE_KEY))schedulePush();
+};
+// Payment imports and updates dispatch this same-tab event after saving. Listen
+// explicitly as well as intercepting localStorage so Finance changes are queued
+// even if another script has wrapped Storage.prototype.setItem.
+window.addEventListener('deal-dhamaka-data-updated',()=>{
+ if(syncing&&!busy)schedulePush();
+});
 window.addEventListener('DOMContentLoaded',()=>{mount();restoreSession();});if(document.readyState!=='loading'){mount();restoreSession();}
 })();
