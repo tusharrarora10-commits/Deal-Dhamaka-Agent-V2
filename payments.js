@@ -296,14 +296,17 @@ function exportCsv(){
 }
 
 function receiptGroups(){
- const paid=rows().filter(x=>x.status==="Paid"&&x.contactId),groups=new Map();
+ const cs=contacts(),paid=rows().filter(x=>String(x.status||"").trim().toLowerCase()==="paid"),groups=new Map();
  paid.forEach(x=>{
+  // Older imported/legacy paid rows may have a contact name but no current contactId.
+  const matched=cs.find(c=>x.contactId&&String(c.id)===String(x.contactId))||cs.find(c=>norm(c.name)===norm(x.contactName));
+  const resolvedId=matched?String(matched.id):String(x.contactId||("legacy-name-"+norm(x.contactName)));
   const d=new Date(x.paidAt||x.importedAt||Date.now()),legacyMinute=Number.isNaN(d.getTime())?"unknown":d.toISOString().slice(0,16);
-  const batchKey=String(x.paymentBatchId||("legacy-"+x.contactId+"-"+legacyMinute)),key=String(x.contactId)+"|"+batchKey;
-  if(!groups.has(key))groups.set(key,{contactId:String(x.contactId),batchKey,items:[],paidAt:x.paidAt||x.importedAt||""});
+  const batchKey=String(x.paymentBatchId||("legacy-"+resolvedId+"-"+legacyMinute)),key=resolvedId+"|"+batchKey;
+  if(!groups.has(key))groups.set(key,{contactId:resolvedId,batchKey,items:[],paidAt:x.paidAt||x.importedAt||"",contact:matched||{id:resolvedId,name:x.contactName||"Former contact",phone:x.phone||""}});
   const g=groups.get(key);g.items.push(x);if(String(x.paidAt||"")>String(g.paidAt||""))g.paidAt=x.paidAt;
  });
- return [...groups.values()].map(g=>({...g,contact:contacts().find(c=>String(c.id)===g.contactId)})).filter(g=>g.contact).sort((a,b)=>new Date(b.paidAt||0)-new Date(a.paidAt||0));
+ return [...groups.values()].sort((a,b)=>new Date(b.paidAt||0)-new Date(a.paidAt||0));
 }
 function renderPaidHistory(){
  const host=$("paidHistoryList");if(!host)return;
@@ -336,62 +339,66 @@ async function shareReceipt(batchKey){
  const paidStamp=new Date(group.paidAt||items[0]?.paidAt||Date.now());
  const date=paidStamp.toLocaleDateString("en-IN",{day:"2-digit",month:"long",year:"numeric"});
  const time=paidStamp.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",hour12:true});
- // Portrait payment-summary report, matching the supplied navy + double-gold frame.
- const W=1064, H=Math.max(1479,1190+items.length*68);
+ // Approved Deals by TA receipt: deep navy, double champagne-gold frame,
+ // original circular logo, and dynamic Order Date | Brand | Amount table.
+ const W=1064, rowH=items.length>16?56:68;
+ const tableTop=520, firstRowY=tableTop+70;
+ const summaryY=firstRowY+items.length*rowH+8;
+ const footerLineY=summaryY+54+46+56+80;
+ const H=Math.max(1479,footerLineY+270);
  const canvas=document.createElement("canvas");canvas.width=W;canvas.height=H;
  const ctx=canvas.getContext("2d");if(!ctx){alert("Could not prepare receipt image.");return;}
- const navy="#0b1424",panel="#101c30",gold="#e8c47a",muted="#b9c3d4",white="#f5f3ef";
+ const navy="#081326",gold="#e8c46f",innerGold="#b8944d",muted="#c1cad8",white="#f7f5f0";
  ctx.fillStyle=navy;ctx.fillRect(0,0,W,H);
- // Double-line gold frame and inner rounded frame.
  const rr=(x,y,w,h,r)=>{ctx.beginPath();ctx.roundRect(x,y,w,h,r);};
- rr(34,34,W-68,H-68,30);ctx.strokeStyle=gold;ctx.lineWidth=4;ctx.stroke();
- rr(50,50,W-100,H-100,24);ctx.strokeStyle="#b99a60";ctx.lineWidth=1.5;ctx.stroke();
+ rr(22,22,W-44,H-44,30);ctx.strokeStyle=gold;ctx.lineWidth=5;ctx.stroke();
+ rr(40,40,W-80,H-80,25);ctx.strokeStyle=innerGold;ctx.lineWidth=1.8;ctx.stroke();
  const sans="Arial, Helvetica, sans-serif",serif="Georgia, 'Times New Roman', serif";
  const txt=(v,x,y,size,color=white,weight="400",align="left",family=sans)=>{
-  ctx.font=weight+" "+size+"px "+family;ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline="alphabetic";ctx.fillText(String(v??""),x,y);
+  ctx.font=weight+" "+size+"px "+family;ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline="alphabetic";
+  ctx.fillText(String(v??""),x,y);
  };
- // Brand header and the exact Deals by TA logo cropped from the approved reference.
- ctx.fillStyle=gold;ctx.fillRect(84,83,84,6);
- txt("Deals by TA",84,166,54,white,"700","left",serif);
- txt("P A Y M E N T  S U M M A R Y",84,208,21,gold,"700");
+ // Header
+ ctx.fillStyle=gold;ctx.fillRect(78,83,94,7);
+ txt("Deals by TA",78,166,55,white,"700","left",serif);
+ txt("P A Y M E N T  S U M M A R Y",80,208,21,gold,"700");
  const logo=new Image();
  await new Promise(resolve=>{logo.onload=resolve;logo.onerror=resolve;logo.src="deals-by-ta-logo.png";});
- if(logo.complete&&logo.naturalWidth)ctx.drawImage(logo,730,66,256,256);
- else{
-  ctx.beginPath();ctx.arc(858,194,124,0,Math.PI*2);ctx.fillStyle="#062b24";ctx.fill();ctx.strokeStyle=gold;ctx.lineWidth=4;ctx.stroke();
-  txt("Deals by TA",858,202,27,white,"italic","center",serif);
- }
- // Contact and payment date/time.
- txt(contact.name||"Customer",84,310,35,white,"700");
- txt("WhatsApp  "+String(contact.phone||"—"),84,354,25,muted);
- const orderDates=[...new Set(items.map(x=>formatPaymentDate(x.orderDate)).filter(x=>x!=="Not recorded"))];
- const orderDateLabel=orderDates.length===0?"Not recorded":orderDates.length===1?orderDates[0]:"Multiple order dates";
- txt("ORDER DATE",84,414,19,gold,"700");txt(orderDateLabel,84,452,24,white);
- txt("PAYMENT DATE",560,414,19,gold,"700");txt(date,560,452,24,white);
- txt("PAYMENT TIME",84,502,19,gold,"700");txt(time,84,540,24,white);
- ctx.beginPath();ctx.moveTo(84,580);ctx.lineTo(980,580);ctx.strokeStyle="#a98d5b";ctx.lineWidth=1.5;ctx.stroke();
- // Item table.
- const tableTop=620,rowH=items.length>12?Math.max(48,Math.min(64,720/items.length)):68;
- txt("BRAND",84,tableTop,21,gold,"700");
- txt("AMOUNT",980,tableTop,21,gold,"700","right");
- ctx.beginPath();ctx.moveTo(84,tableTop+24);ctx.lineTo(980,tableTop+24);ctx.strokeStyle="#596477";ctx.lineWidth=1;ctx.stroke();
- let y=tableTop+70;
- items.forEach((it,i)=>{
+ if(logo.complete&&logo.naturalWidth)ctx.drawImage(logo,724,58,270,270);
+ // Contact details
+ txt(contact.name||"Customer",80,310,36,white,"700");
+ txt("WhatsApp  "+String(contact.phone||"—"),80,354,25,muted);
+ // Payment date and time
+ txt("PAYMENT DATE",80,414,20,gold,"700");txt(date,80,458,27,white);
+ txt("PAYMENT TIME",560,414,20,gold,"700");txt(time,560,458,27,white);
+ ctx.beginPath();ctx.moveTo(78,500);ctx.lineTo(986,500);ctx.strokeStyle=gold;ctx.lineWidth=2;ctx.stroke();
+ // Three-column product table
+ txt("ORDER DATE",80,tableTop,21,gold,"700");
+ txt("BRAND",360,tableTop,21,gold,"700");
+ txt("AMOUNT",986,tableTop,21,gold,"700","right");
+ ctx.beginPath();ctx.moveTo(78,tableTop+25);ctx.lineTo(986,tableTop+25);ctx.strokeStyle="#718096";ctx.lineWidth=1.2;ctx.stroke();
+ let y=firstRowY;
+ const dateFont=items.length>16?20:23, itemFont=items.length>16?21:24;
+ items.forEach(it=>{
+  const orderDate=formatPaymentDate(it.orderDate);
   const label=String(it.brandName||it.productName||"Product").trim();
-  txt(label.length>48?label.slice(0,45)+"…":label,84,y,25,white,"400");
-  txt(money(it.amount),980,y,25,white,"400","right");
+  const maxChars=items.length>16?34:42;
+  txt(orderDate,80,y,dateFont,white,"400");
+  txt(label.length>maxChars?label.slice(0,maxChars-1)+"…":label,360,y,itemFont,white,"400");
+  txt(money(it.amount),986,y,itemFont,white,"400","right");
   y+=rowH;
-  ctx.beginPath();ctx.moveTo(84,y-26);ctx.lineTo(980,y-26);ctx.strokeStyle="#3c485b";ctx.lineWidth=1;ctx.stroke();
+  ctx.beginPath();ctx.moveTo(78,y-26);ctx.lineTo(986,y-26);ctx.strokeStyle="#39485d";ctx.lineWidth=1;ctx.stroke();
  });
- y+=8;
- txt("BRAND COUNT: "+calc.brandCount,84,y,22,gold,"700");y+=54;
- txt("TOTAL PRODUCT AMOUNT",84,y,25,white,"400");txt(money(calc.gross),980,y,25,white,"400","right");y+=46;
- txt("Campaign support Charges",84,y,24,gold,"400");txt("− "+money(calc.charges),980,y,24,gold,"400","right");y+=56;
- txt("NET AMOUNT PAID",84,y,29,gold,"700");txt(money(calc.net),980,y,38,white,"700","right");y+=80;
- ctx.beginPath();ctx.moveTo(84,y);ctx.lineTo(980,y);ctx.strokeStyle="#a98d5b";ctx.lineWidth=1.5;ctx.stroke();y+=58;
- txt("Thank you for your trust.",84,y,23,white,"400");
- txt("Deals by TA",980,y,27,gold,"italic","right",serif);y+=42;
- txt("A payment summary prepared for your records",84,y,17,muted);
+ y=summaryY;
+ ctx.beginPath();ctx.moveTo(78,y-18);ctx.lineTo(986,y-18);ctx.strokeStyle=gold;ctx.lineWidth=2;ctx.stroke();
+ txt("BRAND COUNT: "+calc.brandCount,80,y+12,23,gold,"700");y+=54;
+ txt("TOTAL PRODUCT AMOUNT",80,y,25,white,"400");txt(money(calc.gross),986,y,25,white,"400","right");y+=46;
+ txt("Campaign support Charges",80,y,24,gold,"400");txt("− "+money(calc.charges),986,y,24,gold,"400","right");y+=56;
+ txt("NET AMOUNT PAID",80,y,30,gold,"700");txt(money(calc.net),986,y,39,white,"700","right");y+=80;
+ ctx.beginPath();ctx.moveTo(78,y);ctx.lineTo(986,y);ctx.strokeStyle=gold;ctx.lineWidth=2;ctx.stroke();y+=58;
+ txt("Thank you for your trust.",80,y,24,white,"400");
+ txt("Deals by TA",986,y,28,gold,"italic","right",serif);y+=43;
+ txt("A payment summary prepared for your records",80,y,18,muted);
  const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
  if(!blob){alert("Could not prepare receipt image.");return;}
  const safeName=String(contact.name||"contact").replace(/[^a-z0-9]+/gi,"-");
