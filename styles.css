@@ -793,3 +793,11 @@ input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--gold
 .payment-latest-total span{display:flex;justify-content:space-between;gap:12px}
 .payment-latest-total .net{padding-top:9px;border-top:1px solid #8d7447;color:#f0d08d;font-weight:800}
 .payment-latest-receipt button{margin-top:8px}
+
+/* Manual removal of unpaid/cancelled payment queue rows */
+.payment-actions .danger{
+ background:rgba(132,45,55,.22);
+ border:1px solid rgba(220,105,115,.58);
+ color:#ffd6da;
+}
+.payment-actions .danger:active{background:rgba(132,45,55,.38)}

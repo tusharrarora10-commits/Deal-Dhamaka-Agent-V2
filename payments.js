@@ -8,7 +8,7 @@ const money=v=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",ma
 // Campaign support charge is applied once per imported payment row (one brand line).
 function campaignCharge(amount){const n=Number(amount)||0;return n>=1&&n<=500?5:n>500&&n<=1000?10:n>1000?20:0;}
 // Pending rows require explicit opt-in; legacy paid rows retain their historical charge unless a saved amount exists.
-function rowCharge(x){if(x.status==="Paid"&&Number.isFinite(Number(x.appliedCharge)))return Number(x.appliedCharge);const enabled=x.chargeEnabled===undefined?x.status==="Paid":x.chargeEnabled===true;return enabled?campaignCharge(x.amount):0;}
+function rowCharge(x){if(x.status==="Cancelled"||x.deletedAt)return 0;if(x.status==="Paid"&&Number.isFinite(Number(x.appliedCharge)))return Number(x.appliedCharge);const enabled=x.chargeEnabled===undefined?x.status==="Paid":x.chargeEnabled===true;return enabled?campaignCharge(x.amount):0;}
 function paymentBreakdown(items){const gross=items.reduce((a,x)=>a+Number(x.amount||0),0),charges=items.reduce((a,x)=>a+rowCharge(x),0);return {gross,brandCount:items.length,charges,net:gross-charges};}
 
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -46,7 +46,7 @@ function renderLatestReceiptSummaries(groups){
  block.querySelectorAll("[data-inline-receipt]").forEach(btn=>btn.onclick=()=>shareReceipt(btn.dataset.inlineReceipt));
 }
 function render(){
- const all=rows(), filter=$("paymentFilter")?.value||"all", query=norm($("paymentSearch")?.value), dateFilter=$("paymentDateFilter")?.value||"", contactFilter=$("paymentContactFilter")?.value||"";
+ const stored=rows(), all=stored.filter(x=>x.status!=="Cancelled"&&!x.deletedAt), filter=$("paymentFilter")?.value||"all", query=norm($("paymentSearch")?.value), dateFilter=$("paymentDateFilter")?.value||"", contactFilter=$("paymentContactFilter")?.value||"";
  const pending=all.filter(x=>x.status!=="Paid"), paid=all.filter(x=>x.status==="Paid");
  const pb=paymentBreakdown(pending), paidB=paymentBreakdown(paid), allB=paymentBreakdown(all);
  const master=$("paymentChargeMaster");if(master){master.checked=pending.length>0&&pending.every(x=>x.chargeEnabled===true);master.indeterminate=pending.some(x=>x.chargeEnabled===true)&&!master.checked;}
@@ -59,7 +59,15 @@ function render(){
  if($("paymentCampaignCharges"))$("paymentCampaignCharges").textContent=money(allB.charges);
  if($("paymentNetPayable"))$("paymentNetPayable").textContent=money(pb.net);
  $("paymentUnmatchedCount").textContent=all.filter(x=>!x.contactId).length;
- const contactSelect=$("paymentContactFilter");if(contactSelect){const current=contactSelect.value;const options=[...new Map(all.filter(x=>x.contactId).map(x=>[String(x.contactId),x.contactName])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));contactSelect.innerHTML='<option value="">All contacts</option>'+options.map(([id,name])=>`<option value="${esc(id)}">${esc(name)}</option>`).join("");contactSelect.value=current;}
+ const contactSelect=$("paymentContactFilter");if(contactSelect){
+  const current=contactSelect.value;
+  // In Pending mode, list only contacts that actually have pending payment rows.
+  const contactSource=filter==="pending"?pending:filter==="paid"?paid:all;
+  const options=[...new Map(contactSource.filter(x=>x.contactId).map(x=>[String(x.contactId),x.contactName])).entries()].sort((a,b)=>String(a[1]).localeCompare(String(b[1])));
+  const validCurrent=options.some(([id])=>id===String(current));
+  contactSelect.innerHTML='<option value="">All contacts</option>'+options.map(([id,name])=>`<option value="${esc(id)}">${esc(name)}</option>`).join("");
+  contactSelect.value=validCurrent?current:"";
+ }
  const list=all.filter(x=>{
   const match=filter==="all"||(filter==="pending"&&x.status!=="Paid")||(filter==="paid"&&x.status==="Paid")||(filter==="unmatched"&&!x.contactId);
   const day=String(x.paidAt||x.importedAt||"").slice(0,10);
@@ -80,7 +88,7 @@ function render(){
     ${x.paidAt?`<small>Payment date: ${esc(new Date(x.paidAt).toLocaleString("en-IN"))}</small>`:""}
    </div>
    <div class="payment-actions">
-    ${x.status!=="Paid"?`<button class="primary" type="button" data-pay-one="${esc(x.id)}" ${!x.upiId?"disabled":""}>Pay with CRED</button><button class="secondary" type="button" data-pay-other="${esc(x.id)}" ${!x.upiId?"disabled":""}>Other UPI</button><button class="secondary" type="button" data-mark-paid="${esc(x.id)}">Mark paid</button>`:`<small>Paid</small>`}
+    ${x.status!=="Paid"?`<button class="primary" type="button" data-pay-one="${esc(x.id)}" ${!x.upiId?"disabled":""}>Pay with CRED</button><button class="secondary" type="button" data-pay-other="${esc(x.id)}" ${!x.upiId?"disabled":""}>Other UPI</button><button class="secondary" type="button" data-mark-paid="${esc(x.id)}">Mark paid</button><button class="danger" type="button" data-delete-payment="${esc(x.id)}" aria-label="Delete pending payment row">Delete</button>`:`<small>Paid</small>`}
    </div>
   </div>`;
  }).join(""):'<p class="hint">No payment rows match this filter.</p>';
@@ -90,6 +98,7 @@ document.querySelectorAll("[data-inline-receipt]").forEach(e=>e.onclick=()=>shar
  $("paymentQueue").querySelectorAll("[data-pay-one]").forEach(e=>e.onclick=()=>pay([e.dataset.payOne]));
  $("paymentQueue").querySelectorAll("[data-pay-other]").forEach(e=>e.onclick=()=>pay([e.dataset.payOther],"other"));
  $("paymentQueue").querySelectorAll("[data-mark-paid]").forEach(e=>e.onclick=()=>markPaid([e.dataset.markPaid]));
+ $("paymentQueue").querySelectorAll("[data-delete-payment]").forEach(e=>e.onclick=()=>deletePendingPayment(e.dataset.deletePayment));
  const groups=receiptGroups().filter(g=>{
   const day=String(g.paidAt||"").slice(0,10);
   const text=norm([g.contact?.name,...g.items.map(x=>x.brandName||x.productName||"")].join(" "));
@@ -102,6 +111,17 @@ document.querySelectorAll("[data-inline-receipt]").forEach(e=>e.onclick=()=>shar
   ? receiptGroups().filter(g=>String(g.contactId)===String(selectedContactId))
   : []);
  renderPaidHistory();
+}
+function deletePendingPayment(id){
+ const current=rows(),row=current.find(x=>String(x.id)===String(id));
+ if(!row)return;
+ if(row.status==="Paid"){alert("Paid payment rows are protected. Use the refund workflow if a paid order was cancelled or refunded.");return;}
+ if(row.status==="Cancelled"||row.deletedAt)return;
+ const label=[row.contactName,row.brandName||row.productName||"Payment"].filter(Boolean).join(" · ");
+ if(!confirm(`Delete this pending payment row?\\n\\n${label} — ${money(row.amount)}\\n\\nIt will be removed from the active queue and totals. The cancellation will sync to your other devices.`))return;
+ selected.delete(String(row.id));
+ persist(current.map(x=>String(x.id)===String(row.id)?{...x,status:"Cancelled",deletedAt:new Date().toISOString(),cancellationReason:"Manually deleted from payment queue"}:x));
+ render();
 }
 function pay(ids, provider="cred"){
  const chosen=rows().filter(x=>ids.includes(x.id)&&x.status!=="Paid"); if(!chosen.length)return;
