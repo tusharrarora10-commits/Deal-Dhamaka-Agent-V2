@@ -190,7 +190,16 @@ function mergeCloudRows(k,rows){
  for(const row of rows||[]){
   const payload=row.payload;if(!payload||typeof payload!=='object')continue;
   const id=String(payload.id??row.id),localRow=byId.get(id);
+  const baseRow=(baseline[k]||[]).find(x=>String(x?.id??'')===id);
   let merged=payload;
+  // A local contact edit can be saved moments before a realtime/poll refresh.
+  // Do not let the older cloud snapshot replace that unsynced edit (for example
+  // amazonProfileUrl). Keep the local record; pushChanges() will upload it after
+  // this pull completes. If local still matches the last cloud baseline, accept
+  // the incoming cloud record as usual.
+  if(k==='contacts'&&localRow&&baseRow&&JSON.stringify(localRow)!==JSON.stringify(baseRow)){
+   merged=localRow;
+  }
   if(k==='activity'&&localRow?.type==='dd_payment'&&payload.type==='dd_payment'&&localRow.payment&&payload.payment){
    const lp=localRow.payment,cp=payload.payment;
    // Payment status is monotonic: once confirmed Paid, an older Pending copy cannot undo it.
