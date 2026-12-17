@@ -202,7 +202,8 @@ function mergeCloudRows(k,rows){
   }
   if(k==='activity'&&localRow?.type==='dd_payment'&&payload.type==='dd_payment'&&localRow.payment&&payload.payment){
    const lp=localRow.payment,cp=payload.payment;
-   // Payment status is monotonic: once confirmed Paid, an older Pending copy cannot undo it.
+   // Payment state is monotonic: a stale Pending cloud snapshot must never
+   // resurrect a locally cancelled/deleted row. Paid remains authoritative.
    if(lp.status==='Paid'||cp.status==='Paid'){
     const paid=lp.status==='Paid'?lp:cp;
     merged={...localRow,...payload,time:Math.max(Number(localRow.time)||0,Number(payload.time)||0),
@@ -210,6 +211,20 @@ function mergeCloudRows(k,rows){
        paidAt:paid.paidAt||lp.paidAt||cp.paidAt||'',
        paymentBatchId:paid.paymentBatchId||lp.paymentBatchId||cp.paymentBatchId||'',
        appliedCharge:paid.appliedCharge??lp.appliedCharge??cp.appliedCharge}};
+   } else if(lp.status==='Cancelled'||lp.deletedAt){
+    // Preserve the cancellation tombstone until it has been uploaded to cloud.
+    merged={...localRow,payment:{...cp,...lp,status:'Cancelled',
+      deletedAt:lp.deletedAt||new Date().toISOString(),
+      cancellationReason:lp.cancellationReason||'Manually deleted from payment queue'}};
+   } else if(cp.status==='Cancelled'||cp.deletedAt){
+    // A cancellation from another device must also propagate locally.
+    merged={...localRow,...payload,payment:{...lp,...cp,status:'Cancelled',
+      deletedAt:cp.deletedAt||new Date().toISOString()}};
+   } else {
+    // Preserve a locally edited payment row while it differs from the last
+    // cloud baseline; the normal push pass will publish that local edit.
+    const activityBase=(baseline[k]||[]).find(x=>String(x?.id??'')===id);
+    if(activityBase&&JSON.stringify(localRow)!==JSON.stringify(activityBase))merged=localRow;
    }
   }
   byId.set(id,merged);
