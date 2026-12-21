@@ -192,12 +192,13 @@ function mergeCloudRows(k,rows){
   const id=String(payload.id??row.id),localRow=byId.get(id);
   const baseRow=(baseline[k]||[]).find(x=>String(x?.id??'')===id);
   let merged=payload;
-  // A local contact edit can be saved moments before a realtime/poll refresh.
-  // Do not let the older cloud snapshot replace that unsynced edit (for example
-  // amazonProfileUrl). Keep the local record; pushChanges() will upload it after
-  // this pull completes. If local still matches the last cloud baseline, accept
-  // the incoming cloud record as usual.
-  if(k==='contacts'&&localRow&&baseRow&&JSON.stringify(localRow)!==JSON.stringify(baseRow)){
+  // Protect every locally edited record from an older cloud snapshot.
+  // Closing a deal updates the local product immediately, but a realtime/poll
+  // pull can arrive before the debounced push and otherwise restore the old
+  // cloud dealStatus. Preserve locally dirty and local-only records; pushChanges
+  // publishes them after the pull. If local still matches its cloud baseline,
+  // accept the incoming row so edits from another device continue to propagate.
+  if(localRow&&(!baseRow||JSON.stringify(localRow)!==JSON.stringify(baseRow))){
    merged=localRow;
   }
   if(k==='activity'&&localRow?.type==='dd_payment'&&payload.type==='dd_payment'&&localRow.payment&&payload.payment){
