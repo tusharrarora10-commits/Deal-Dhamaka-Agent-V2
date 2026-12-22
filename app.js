@@ -592,6 +592,7 @@ function renderContacts() {
     if (sortMode === "ordered-asc") return left.stats.ordered - right.stats.ordered || String(left.contact.name || "").localeCompare(String(right.contact.name || ""), undefined, { sensitivity: "base" });
     if (sortMode === "shared-desc") return right.stats.shared - left.stats.shared || String(left.contact.name || "").localeCompare(String(right.contact.name || ""), undefined, { sensitivity: "base" });
     if (sortMode === "shared-asc") return left.stats.shared - right.stats.shared || String(left.contact.name || "").localeCompare(String(right.contact.name || ""), undefined, { sensitivity: "base" });
+    if (sortMode === "name-desc") return String(right.contact.name || "").localeCompare(String(left.contact.name || ""), undefined, { sensitivity: "base" });
     return String(left.contact.name || "").localeCompare(String(right.contact.name || ""), undefined, { sensitivity: "base" });
   });
 
@@ -604,6 +605,7 @@ function renderContacts() {
           ${x.category ? `<p>${esc(x.category)}</p>` : ""}
           ${x.amazonProfileUrl || x.amazonProfile ? `<div class="amazon-profile-actions"><a class="mini amazon-profile-link" href="${esc(x.amazonProfileUrl || x.amazonProfile)}" target="_blank" rel="noopener noreferrer">View Amazon Profile ↗</a><button class="mini" type="button" data-copy-amazon="${esc(x.id)}">Copy Profile Link</button></div>` : `<p class="amazon-profile-missing">Amazon profile link not added</p>`}
           <div class="actions contact-actions">
+            <button class="mini" type="button" data-person="${x.id}">Person card</button>
             <button class="mini" data-timeline="${x.id}">Timeline</button>
             <button class="mini" data-edit="${x.id}">Edit</button>
             <button class="mini" data-delete="${x.id}">Delete</button>
@@ -883,6 +885,8 @@ function renderProducts() {
             </div>
 
             <div class="actions">
+              <button class="mini" type="button" data-copy="${product.id}">Copy</button>
+
               <button class="mini"
                 data-edit="${product.id}">Edit</button>
 

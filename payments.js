@@ -419,7 +419,8 @@ async function shareReceipt(batchKey){
  txt("Thank you for your trust.",80,y,24,white,"400");
  txt("Deals by TA",986,y,28,gold,"italic","right",serif);y+=43;
  txt("A payment summary prepared for your records",80,y,18,muted);
- const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+ const art=(window.ddReceiptAlt&&window.ddReceiptAlt({contact,items,calc,date,time,logo}))||canvas;
+ const blob=await new Promise(resolve=>art.toBlob(resolve,"image/png"));
  if(!blob){alert("Could not prepare receipt image.");return;}
  const safeName=String(contact.name||"contact").replace(/[^a-z0-9]+/gi,"-");
  const file=new File([blob],`Deals-by-TA-Payment-Summary-${safeName}.png`,{type:"image/png"});

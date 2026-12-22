@@ -36,7 +36,7 @@ function orders(d){
 }
 function avatar(el){
   const n=el.querySelector('h3')?.textContent.trim()||'?',a=document.createElement('div');
-  a.className='avatar';a.textContent=n[0].toUpperCase();a.style.background='hsl('+[...n].reduce((h,c)=>h+c.charCodeAt(0),0)%360+' 70% 70%)';
+  a.className='avatar';const w=n.split(/\s+/);a.textContent=(w[0][0]+(w.length>1?w[w.length-1][0]:'')).toUpperCase();a.style.background='hsl('+[...n].reduce((h,c)=>h+c.charCodeAt(0),0)%360+' 70% 70%)';
   el.querySelector('h3')?.before(a);
 }
 let follow=false;
@@ -70,7 +70,7 @@ function search(){
     [['products','productSearch',d.products||[]],['contacts','contactSearch',d.contacts||[]]].forEach(([page,box,list])=>
       list.filter(x=>[x.name,x.brand,x.phone].join(' ').toLowerCase().includes(q)).slice(0,6).forEach(x=>{
         const b=document.createElement('button');b.type='button';b.className='hit';b.textContent=(page==='products'?'Product: ':'Person: ')+(x.name||x.brand);
-        b.onclick=()=>{o.remove();go(page);const f=$(box);if(f){f.value=x.name||x.brand;f.dispatchEvent(new Event('input',{bubbles:true}));}};out.appendChild(b);
+        b.onclick=()=>{o.remove();if(page==='contacts'&&window.ddPerson)return window.ddPerson(x.id);go(page);const f=$(box);if(f){f.value=x.name||x.brand;f.dispatchEvent(new Event('input',{bubbles:true}));}};out.appendChild(b);
       }));
     if(!out.children.length)out.textContent='No match. Try a name, brand or number.';};
   input.focus();
