@@ -187,17 +187,22 @@ async function syncLocalToCloud(){
 async function inspect(){if(busy||!client||!user||!workspaceId)return;setBusy(true);try{const c=await counts();status('Connected. Cloud counts — '+Object.entries(c).map(([k,v])=>k+': '+v).join(' · ')+(syncing?' · Real-time sync listening':' · Real-time sync not started; import or load cloud first.'),'success');}catch(e){status('Cloud check failed: '+errorText(e),'error');}finally{setBusy(false);}}
 function mergeCloudRows(k,rows){
  const current=local(),arr=current[k]||[],byId=new Map(arr.map((x,i)=>[String(x?.id??'__missing_'+i),x]));
- for(const row of rows||[]){
+ const incoming=rows||[];
+ const remoteIds=new Set(incoming.filter(r=>r&&r.payload&&typeof r.payload==='object').map(r=>String(r.payload.id??r.id)));
+ for(const row of incoming){
   const payload=row.payload;if(!payload||typeof payload!=='object')continue;
-  const id=String(payload.id??row.id),localRow=byId.get(id);
+  const id=String(payload.id??row.id);
+  if(k==='shares'&&(current.activity||[]).some(a=>a&&a.type==='dd_share_deleted'&&String(a.shareId)===id))continue;
+  const localRow=byId.get(id);
   const baseRow=(baseline[k]||[]).find(x=>String(x?.id??'')===id);
+  // A row present in the previous cloud baseline but deliberately absent
+  // locally is a local deletion. Do not resurrect it during this pull; the
+  // push pass below will delete the matching cloud row.
+  if(baseRow&&!localRow)continue;
   let merged=payload;
-  // Protect every locally edited record from an older cloud snapshot.
-  // Closing a deal updates the local product immediately, but a realtime/poll
-  // pull can arrive before the debounced push and otherwise restore the old
-  // cloud dealStatus. Preserve locally dirty and local-only records; pushChanges
-  // publishes them after the pull. If local still matches its cloud baseline,
-  // accept the incoming row so edits from another device continue to propagate.
+  // Preserve locally dirty and local-only records until the pending push has
+  // reached the cloud. This applies to products (dealStatus), contacts
+  // (amazonProfileUrl), shares (history deletion/status), and activity.
   if(localRow&&(!baseRow||JSON.stringify(localRow)!==JSON.stringify(baseRow))){
    merged=localRow;
   }
@@ -230,6 +235,15 @@ function mergeCloudRows(k,rows){
   }
   byId.set(id,merged);
  }
+ // Apply cloud-side deletions on this device too. Remove a row only when its
+ // local copy is unchanged from the last baseline; a concurrent local edit is
+ // retained and will be pushed back rather than silently discarded.
+ for(const oldRow of baseline[k]||[]){
+  const id=String(oldRow?.id??'');
+  if(!id||remoteIds.has(id))continue;
+  const localRow=byId.get(id);
+  if(localRow&&JSON.stringify(localRow)===JSON.stringify(oldRow))byId.delete(id);
+ }
  current[k]=Array.from(byId.values());
  syncing=true;try{localStorage.setItem(KEY,JSON.stringify(current));}finally{syncing=false;}
 }
@@ -253,6 +267,16 @@ async function pullAll(){
    cloudBaseline[k]=(data||[]).map(r=>r.payload).filter(x=>x&&typeof x==='object');
   }
  }
+ // Share-history deletions are retained as small activity markers. Apply markers
+ // after all tables have loaded because dd_activity is fetched after dd_shares.
+ const mergedLocal=local();
+ const deletedShareIds=new Set((mergedLocal.activity||[])
+  .filter(a=>a&&a.type==='dd_share_deleted'&&a.shareId!=null)
+  .map(a=>String(a.shareId)));
+ if(deletedShareIds.size){
+  mergedLocal.shares=(mergedLocal.shares||[]).filter(s=>!deletedShareIds.has(String(s?.id??'')));
+  syncing=true;try{localStorage.setItem(KEY,JSON.stringify(mergedLocal));}finally{syncing=false;}
+ }
  // Keep a cloud-only baseline so any local-only records are detected and uploaded
  // after sync starts, instead of being silently treated as already synchronized.
  baseline=cloudBaseline;
@@ -261,7 +285,44 @@ async function pullAll(){
  })();
  try{return await pullInFlight;}finally{pullInFlight=null;}
 }
-async function pushChanges(){if(!syncing||!client||!workspaceId||!user)return;const now=local();for(const k of Object.keys(TABLES)){const old=new Map((baseline[k]||[]).map((r,i)=>[String(r?.id??'__missing_'+i),JSON.stringify(r)]));for(let i=0;i<now[k].length;i++){const r=now[k][i],id=String(r?.id??'');if(!id)continue;if(old.get(id)!==JSON.stringify(r)){await upsertOne(k,r,i);}}}for(const [i,item] of waTemplates().entries()){const id='whatsapp-template-'+idOf(item,'template',i);const {error}=await client.from(TABLES.templates).upsert({workspace_id:workspaceId,id,payload:{...item,_source:TEMPLATE_KEY},updated_at:new Date().toISOString(),updated_by:user.id},{onConflict:'workspace_id,id'});if(error)throw new Error('WhatsApp template sync failed: '+errorText(error));}baseline=JSON.parse(JSON.stringify(now));}
+async function pushChanges(){
+ if(!syncing||!client||!workspaceId||!user)return;
+ const now=local();
+ const deletionKeys=['contacts','products','shares','activity'];
+ for(const k of Object.keys(TABLES)){
+  const table=TABLES[k];
+  const oldRows=baseline[k]||[];
+  const old=new Map(oldRows.map((r,i)=>[String(r?.id??'__missing_'+i),JSON.stringify(r)]));
+  const currentIds=new Set((now[k]||[]).map(r=>String(r?.id??'')).filter(Boolean));
+  for(let i=0;i<(now[k]||[]).length;i++){
+   const r=now[k][i],id=String(r?.id??'');
+   if(!id)continue;
+   if(old.get(id)!==JSON.stringify(r))await upsertOne(k,r,i);
+  }
+  // Propagate deliberate local deletions. Only the four app-data collections
+  // are authoritative here; WhatsApp templates use their separate storage key.
+  if(deletionKeys.includes(k)){
+   for(const oldRow of oldRows){
+    const id=String(oldRow?.id??'');
+    if(!id||currentIds.has(id))continue;
+    const result=await withTimeout(
+     client.from(table).delete().eq('workspace_id',workspaceId).eq('id',id),
+     'Delete removed '+k+' record '+id
+    );
+    if(result.error)throw new Error('Could not sync deletion from '+k+' (record '+id+'): '+errorText(result.error));
+   }
+  }
+ }
+ for(const [i,item] of waTemplates().entries()){
+  const id='whatsapp-template-'+idOf(item,'template',i);
+  const {error}=await client.from(TABLES.templates).upsert({
+   workspace_id:workspaceId,id,payload:{...item,_source:TEMPLATE_KEY},
+   updated_at:new Date().toISOString(),updated_by:user.id
+  },{onConflict:'workspace_id,id'});
+  if(error)throw new Error('WhatsApp template sync failed: '+errorText(error));
+ }
+ baseline=JSON.parse(JSON.stringify(now));
+}
 let pushTimer=null;function schedulePush(){if(!syncing||busy)return;clearTimeout(pushTimer);pushTimer=setTimeout(()=>pushChanges().catch(e=>status('Sync write failed: '+errorText(e)+'. Local changes remain on this device.','error')),700);}
 let syncPollTimer=null,pollInFlight=false;
 async function pollSharedCloud(){

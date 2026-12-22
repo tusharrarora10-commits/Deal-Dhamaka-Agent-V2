@@ -56,6 +56,9 @@
     // Existing app navigation runs first; render after the tab becomes active.
     document.querySelectorAll('[data-page="recipients"]').forEach(tab => tab.addEventListener('click', () => setTimeout(render, 0)));
     window.renderRecipientsTab = render;
+    window.addEventListener('deal-dhamaka-data-updated', () => {
+      if (document.getElementById('recipients')?.classList.contains('active')) render();
+    });
     if (typeof window.toggleOrdered === 'function' && !window.toggleOrdered.__recipientRefresh) {
       const original = window.toggleOrdered;
       const wrapped = function(...args) { const result = original.apply(this,args); render(); return result; };

@@ -1473,10 +1473,12 @@ function renderHistory() {
 
 $("clearHistory").onclick = () => {
   if (confirm("Clear all share history and tracking records?")) {
+    (state.shares || []).forEach(share => recordShareDeletion(share.id));
     state.shares = [];
     save();
     renderHistory();
     renderTracking();
+    if (typeof window.renderRecipientsTab === "function") window.renderRecipientsTab();
   }
 };
 
@@ -1504,11 +1506,25 @@ function reportRows(el, entries) {
     : '<div class="report-empty">No records for this selection.</div>';
 }
 
+function recordShareDeletion(shareId) {
+  if (!Array.isArray(state.activity)) state.activity = [];
+  const id = String(shareId);
+  if (state.activity.some(a => a && a.type === "dd_share_deleted" && String(a.shareId) === id)) return;
+  state.activity.push({
+    id: "share-delete-" + id,
+    type: "dd_share_deleted",
+    shareId: id,
+    deletedAt: new Date().toISOString(),
+    time: Date.now()
+  });
+}
+
 function deleteShare(shareId) {
   if (!confirm("Delete this history record and its tracking record?")) {
     return;
   }
 
+  recordShareDeletion(shareId);
   state.shares = state.shares.filter(
     x => String(x.id) !== String(shareId)
   );
@@ -1516,6 +1532,7 @@ function deleteShare(shareId) {
   save();
   renderHistory();
   renderTracking();
+  if (typeof window.renderRecipientsTab === "function") window.renderRecipientsTab();
 }
 
 /* =========================
