@@ -1,0 +1,37 @@
+/* iPhone-first skin with desktop sidebar. Remove this file and ios.js to revert. */
+html{-webkit-text-size-adjust:100%;color-scheme:dark}
+html body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Rounded",system-ui,sans-serif!important;background:#080d18!important;color:#f1f5ff;padding-bottom:calc(84px + env(safe-area-inset-bottom))!important}
+html body .topbar{padding:calc(10px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left))!important;background:#080d18e6!important;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:1px solid #22304d}
+html body .topbar h1{font-size:22px!important;letter-spacing:-.02em}
+.brandmark{width:42px;height:42px;border-radius:11px;margin-right:10px;flex:none}
+html body .topbar>div:first-of-type{margin-right:auto}
+html body .card,html body .item,html body .empty{border-radius:18px!important}
+html body input:not([type=checkbox]):not([type=radio]),html body select,html body textarea{font-size:16px!important;min-height:44px;border-radius:12px!important}
+html body main button:not(.mini):not(.small),html body .modal button{min-height:44px;border-radius:12px!important}
+button,summary{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid #ffb020!important;outline-offset:2px}
+html body .tabbar{display:grid!important;grid-template-columns:repeat(7,minmax(0,1fr));left:8px!important;right:8px!important;width:auto!important;transform:none!important;bottom:max(8px,env(safe-area-inset-bottom))!important;padding:6px 4px!important;border-radius:24px!important;background:#131d33e6!important;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid #2a3a5c!important}
+html body .tabbar button{display:flex!important;flex-direction:column;align-items:center;gap:3px;min-width:0;min-height:48px;padding:5px 0!important;border:0;border-radius:16px!important;background:none!important;color:#8fa0c0!important;font-size:10px}
+html body .tabbar button.active{background:#ffb02022!important;color:#ffb020!important}
+.tabbar svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+html body .tabbar button span{font-size:10px!important;color:inherit!important}
+#viz{display:grid;gap:12px;margin:12px 0}
+.vz{background:#131d33;border-radius:22px;padding:16px}
+.vz h3{margin:0 0 10px;font-size:16px}
+.hero{display:flex;align-items:center;gap:18px;background:#17264a}
+.ring{width:128px;height:128px;border-radius:50%;flex:none;display:grid;place-items:center;background:conic-gradient(#ffb020 calc(var(--p)*1%),#2a3a5c 0)}
+.ring b{width:96px;height:96px;border-radius:50%;background:#17264a;display:grid;place-items:center;font-size:28px}
+.hero p{margin:4px 0;color:#b7c4d9}
+.bars{display:flex;align-items:flex-end;gap:8px;height:130px}
+.bars div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:12px;color:#b7c4d9;gap:4px}
+.bars i{display:block;width:100%;border-radius:8px 8px 3px 3px;background:#4f8cff;min-height:4px}
+.brand{margin:9px 0;font-size:13px}.brand i{display:block;height:9px;border-radius:9px;background:#2fd3b5;margin-top:5px}
+#iosHint{display:flex;gap:10px;align-items:center;justify-content:space-between}
+@media(min-width:900px){
+ html body{padding:0 0 30px 220px!important}
+ html body .tabbar{display:flex!important;flex-direction:column;justify-content:flex-start;gap:6px;top:12px!important;bottom:12px!important;left:12px!important;right:auto!important;width:196px!important;padding:12px!important}
+ html body .tabbar button{flex:none;flex-direction:row;justify-content:flex-start;gap:12px;padding:0 14px!important}
+ html body .tabbar button span{font-size:14px!important}
+ html body main{max-width:1100px!important;margin:0 auto!important}
+ #viz{grid-template-columns:1fr 1fr}.hero{grid-column:1/-1}
+}

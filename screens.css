@@ -1,0 +1,21 @@
+.hbtn{width:44px;height:44px;border-radius:14px;border:0;background:#1b2845;color:#fff;font-size:19px;margin-left:6px;flex:none}
+html body .sectionhead{background:#17264a;border-radius:22px;padding:16px;border-left:6px solid var(--tone,#4f8cff)}
+#products,#send{--tone:#ffb020}#contacts,#recipients{--tone:#2fd3b5}#payments,#paid-history,#refunds{--tone:#8b7cff}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+html body .tiles button,.tiles div{background:#1b2845;color:#fff;border:0;border-radius:18px;padding:14px 6px;text-align:center}
+.tiles b{display:block;font-size:24px;color:#ffb020}
+.swipe{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory}
+.swipe article{flex:0 0 72%;max-width:260px;scroll-snap-align:start;background:#17264a;border-radius:22px;padding:14px}
+.meter{height:9px;border-radius:9px;background:#2a3a5c;overflow:hidden;margin:8px 0}.meter i{display:block;height:100%;background:#2fd3b5}
+.avatar{width:48px;height:48px;border-radius:16px;display:grid;place-items:center;font-weight:700;font-size:18px;color:#08111f;margin-bottom:8px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}.steps div{padding:10px;border-radius:14px;background:#1b2845;text-align:center;font-size:13px}.steps .on{background:#ffb020;color:#111}
+.bubble{background:#075e54;color:#fff;border-radius:18px 18px 4px 18px;padding:12px;margin:10px 0 0 30px;white-space:pre-wrap;overflow-wrap:anywhere}
+html body .chip.on{background:#2fd3b5;color:#08111f}
+#find{position:fixed;inset:0;z-index:999;background:#080d18f5;padding:calc(16px + env(safe-area-inset-top)) 16px;overflow:auto}
+#find input{width:100%}html body #find .hit{display:block;width:100%;text-align:left;margin-top:8px;padding:12px;background:#1b2845;color:#fff;border:0}
+@media(max-width:899px){
+ html body .tabbar{grid-template-columns:repeat(5,minmax(0,1fr))!important}
+ html body .tabbar [data-page=more],html body .tabbar [data-page=settings]{display:none!important}
+ .tabbar [data-page=dashboard]{order:1}.tabbar [data-page=products]{order:2}.tabbar [data-page=send]{order:3}.tabbar [data-page=contacts]{order:4}.tabbar [data-page=payments]{order:5}
+ html body .tabbar [data-page=send]{background:#ffb020!important;color:#111!important;margin-top:-18px;min-height:64px;border-radius:22px!important}
+}

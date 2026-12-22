@@ -1,7 +1,7 @@
 /* Deal Dhamaka Agent V2 — conservative offline cache.
    Dashboard visuals only; preserve app storage and all existing workflows.
    Do not delete unrelated caches on this origin during activation. */
-const CACHE = 'deal-dhamaka-v22-standardized-six-tabs-20261118';
+const CACHE = 'deal-dhamaka-v25-all-screens-20261223';
 
 const ASSETS = [
   './',
@@ -23,7 +23,13 @@ const ASSETS = [
   './product-search-autocomplete.js',
   './supabase-config.js',
   './cloud-setup.js',
-  './payments.js'
+  './payments.js',
+  './advanced.js',
+  './ios.js',
+  './screens.js',
+  './screens.css',
+  './ios.css',
+  './deals-by-ta-logo.png'
 ];
 
 self.addEventListener('install', event => {
