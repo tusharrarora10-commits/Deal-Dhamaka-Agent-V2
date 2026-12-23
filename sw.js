@@ -1,7 +1,7 @@
 /* Deal Dhamaka Agent V2 — conservative offline cache.
    Dashboard visuals only; preserve app storage and all existing workflows.
    Do not delete unrelated caches on this origin during activation. */
-const CACHE = 'deal-dhamaka-v27-person-copy-20261223';
+const CACHE = 'deal-dhamaka-v28-person-art-20261223';
 
 const ASSETS = [
   './',
@@ -29,6 +29,7 @@ const ASSETS = [
   './ios.js',
   './screens.js',
   './person.js',
+  './person.css',
   './screens.css',
   './ios.css',
   './deals-by-ta-logo.png'

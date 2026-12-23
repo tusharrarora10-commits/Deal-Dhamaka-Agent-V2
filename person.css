@@ -1,0 +1,18 @@
+#person{position:fixed;inset:0;z-index:999;overflow:auto;overscroll-behavior:contain;background:#0a1020;color:#fff;padding:0 16px calc(30px + env(safe-area-inset-bottom));box-sizing:border-box}
+#person>*{max-width:520px;margin-left:auto;margin-right:auto}
+#person .pc-hero{position:relative;margin:0 -16px;padding:calc(20px + env(safe-area-inset-top)) 16px 20px;text-align:center;overflow:hidden;border-radius:0 0 34px 34px;background:#27307a}
+.pc-art{position:absolute;inset:0;width:100%;height:100%}.pc-hero>:not(svg):not(.pc-x){position:relative}
+#person h2{margin:12px 0 2px;font-size:30px;color:#fff;text-shadow:0 2px 8px #0008}
+#person .pc-hero p{margin:3px 0;color:#fff;text-shadow:0 1px 6px #000a}
+#person .pc-x{position:absolute;z-index:1;right:14px;top:calc(12px + env(safe-area-inset-top));width:44px;height:44px;border:0;border-radius:50%;background:#0a1020cc;color:#fff;font-size:18px}
+.pc-ring{width:112px;height:112px;margin:auto;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#ffd36b calc(var(--p)*1%),#ffffff55 0)}
+.pc-ring b{width:94px;height:94px;border-radius:50%;display:grid;place-items:center;font-size:34px;background:#101a35}
+#person .pc-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.pc-stats div{padding:14px;border-radius:20px;background:#17223f;border-bottom:4px solid #ffb020}.pc-stats div:nth-child(2){border-color:#ff5fa2}.pc-stats div:nth-child(3){border-color:#2fd3b5}.pc-stats div:nth-child(4){border-color:#8b7cff}
+.pc-stats b{display:block;font-size:22px}.pc-stats small{color:#b9c4dd}
+#person h3{margin-top:22px;margin-bottom:10px;color:#fff}
+#person .pc-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+#person .pc-grid button{display:flex;flex-direction:column;align-items:center;gap:8px;min-height:96px;padding:12px 4px;border:1px solid #2a3a63;border-radius:22px;background:#131d36;color:#fff;font:600 13px -apple-system,system-ui,sans-serif}
+.pc-grid span{width:48px;height:48px;border-radius:18px;display:grid;place-items:center;font-size:23px}
+.pc-grid button:active{transform:scale(.95)}
+.pc-chips{display:flex;flex-wrap:wrap;gap:8px}.pc-chips span{padding:9px 14px;border-radius:20px;background:#3a2a10;color:#ffd36b}
