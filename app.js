@@ -26,13 +26,16 @@ function normalizeMatchText(value) {
 function normalizeMatchPhone(value) {
   return String(value ?? "").replace(/\D/g, "").replace(/^0+/, "");
 }
+// A "share again" tick lasts only while that person stays selected in this session.
+const RESHARE_SESSION_START = Date.now();
 function isReshareAllowed(contactId, productId) {
   const events = (state.activity || []).filter(a =>
     a && a.type === "deal_dhamaka_reshare_override" &&
     String(a.contactId) === String(contactId) &&
     String(a.productId) === String(productId)
   ).sort((a,b) => Number(a.time || 0) - Number(b.time || 0));
-  return events.length ? events[events.length - 1].enabled === true : false;
+  const last = events[events.length - 1];
+  return Boolean(last && last.enabled === true && Number(last.time || 0) >= RESHARE_SESSION_START);
 }
 function setReshareAllowed(contactId, productId, enabled) {
   state.activity.push({id:uid(),type:"deal_dhamaka_reshare_override",
@@ -1159,7 +1162,10 @@ function renderSendLists() {
         >
         <span>
           ${esc(c.name)}
-          <small>${esc(c.phone)}</small>
+          <small>${esc(c.phone)}${(() => {
+            const had = state.products.filter(p => selectedProducts.has(String(p.id)) && (hasSharedPair(c.id, p.id) || isReshareAllowed(c.id, p.id)));
+            return had.length ? " · ⚠️ Already shared: " + esc(had.map(p => p.name || p.brand).join(", ")) : "";
+          })()}</small>
         </span>
       </label>
     `).join("") || '<div class="report-empty">No eligible contacts found.</div>';
@@ -1223,6 +1229,16 @@ function renderSendLists() {
 
 function rebuildBatchFromSelections() {
   batch = [];
+
+  // Withdraw the "share again" permission from anyone no longer selected.
+  let withdrawn = false;
+  state.contacts.forEach(c => state.products.forEach(p => {
+    if (!selectedContacts.has(String(c.id)) && isReshareAllowed(c.id, p.id)) {
+      setReshareAllowed(c.id, p.id, false);
+      withdrawn = true;
+    }
+  }));
+  if (withdrawn) save();
 
   const activeProductIds = new Set(
     state.products
