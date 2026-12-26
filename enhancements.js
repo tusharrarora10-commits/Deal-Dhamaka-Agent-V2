@@ -33,7 +33,10 @@
   function appendEvent(type, s, detail){
     ensureActivityAndTemplates(); if(typeof state==="undefined")return;
     state.activity.push({id:`evt-${Date.now()}-${Math.random().toString(16).slice(2,7)}`,type,shareId:String(s.id||""),contactId:s.contactId||"",contactName:s.contactName||contactFor(s)?.name||"Unknown recipient",phone:s.phone||contactFor(s)?.phone||"",productId:s.productId||"",productName:s.productName||productLabel(s),at:Date.now(),detail});
-    if(state.activity.length>500)state.activity=state.activity.slice(-500);
+    // Cap only the display log. Payments and dd_ / override records are never trimmed.
+    const logOnly=x=>x&&!/^(dd_|deal_dhamaka_)/.test(String(x.type||""));
+    let extra=state.activity.filter(logOnly).length-500;
+    if(extra>0)state.activity=state.activity.filter(x=>!(logOnly(x)&&extra-->0));
   }
   function installActivityCapture(){
     if(typeof save!=="function"||save.__enhActivityWrapped)return;
