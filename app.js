@@ -573,6 +573,9 @@ function renderContacts() {
   const q = ($("contactSearch")?.value || "").toLowerCase().trim();
   const sortMode = $("contactSort")?.value || "name";
 
+  // Read payments once per redraw (not once per contact).
+  const allPayments=(JSON.parse(localStorage.getItem(KEY)||"{}").activity||[]).filter(r=>r?.type==="dd_payment"&&r.payment).map(r=>r.payment);
+
   // Match share history by contact ID, with phone fallback for older records.
   const getContactStats = contact => {
     const phone = String(contact.phone || "").replace(/\D/g, "");
@@ -580,7 +583,7 @@ function renderContacts() {
       String(share.contactId || "") === String(contact.id) ||
       (!share.contactId && phone && String(share.phone || "").replace(/\D/g, "") === phone)
     );
-    const paymentRows=(JSON.parse(localStorage.getItem("dealDhamakaAgentV2")||"{}").activity||[]).filter(r=>r?.type==="dd_payment"&&r.payment&&String(r.payment.contactId)===String(contact.id)).map(r=>r.payment);
+    const paymentRows=allPayments.filter(r=>String(r.contactId)===String(contact.id));
     const paidRows=paymentRows.filter(r=>r.status==="Paid");
     const paidAmount=paidRows.reduce((sum,r)=>sum+Math.max(0,Number(r.amount)||0),0);
     return { shared: rows.length, ordered: rows.filter(row => Boolean(row.ordered)).length, paidCount:paidRows.length, paidAmount };
@@ -599,7 +602,7 @@ function renderContacts() {
     return String(left.contact.name || "").localeCompare(String(right.contact.name || ""), undefined, { sensitivity: "base" });
   });
 
-  $("contactsList").innerHTML = a.length
+  const html = a.length
     ? a.map(({ contact: x, stats }) => `
       <div class="item contact-list-item">
         <div class="contact-main">
@@ -622,7 +625,16 @@ function renderContacts() {
         </div>
       </div>
     `).join("")
-    : '<div class="empty">No contacts yet. Add one or import a CSV.</div>';
+    : `<div class="empty">${q ? "No contacts match this search." : "No contacts yet. Add one or import a CSV."}</div>`;
+
+  // Leave the list alone if nothing changed, so the scroll position stays put.
+  const list = $("contactsList");
+  if (list.ddHtml === html && list.firstElementChild) return;
+  const scrollY = window.scrollY;
+  list.style.minHeight = list.offsetHeight + "px";
+  list.innerHTML = list.ddHtml = html;
+  window.scrollTo(0, scrollY);
+  requestAnimationFrame(() => { list.style.minHeight = ""; });
 
   bindItemActions("contacts");
   document.querySelectorAll("[data-timeline]").forEach(button => {

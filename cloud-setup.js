@@ -5,6 +5,23 @@ const cfg=window.DEAL_DHAMAKA_SUPABASE_CONFIG||{}, PLACEHOLDER='PASTE_YOUR_SB_PU
 const KEY='dealDhamakaAgentV2', TEMPLATE_KEY='dealDhamakaWhatsAppTemplatesV1';
 const TABLES={contacts:'dd_contacts',products:'dd_products',shares:'dd_shares',activity:'dd_activity',templates:'dd_templates'};
 let client=null,workspaceId=null,user=null,busy=false,syncing=false,channel=null,baseline={};
+// The sync baseline is a small fingerprint per record, saved on the device so that
+// unsent edits and deletions are still recognised after the app is closed.
+const BASE_KEY='dealDhamakaSyncBaseV3:', SYNC_KEYS=['contacts','products','shares','activity'];
+// The database returns object keys in a different order, so compare with sorted keys.
+function stable(v){if(v===null||typeof v!=='object')return JSON.stringify(v)??'null';if(Array.isArray(v))return '['+v.map(stable).join(',')+']';return '{'+Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}';}
+function hash(v){const t=stable(v);let h=2166136261;for(let i=0;i<t.length;i++)h=Math.imul(h^t.charCodeAt(i),16777619);return (h>>>0).toString(36)+'.'+t.length;}
+function marks(rows){const o={};for(const r of rows||[])if(r&&r.id!=null&&String(r.id))o[String(r.id)]=hash(r);return o;}
+function saveBase(){try{localStorage.setItem(BASE_KEY+workspaceId,JSON.stringify(baseline));}catch(_){}}
+function setBaseline(data){for(const k of Object.keys(TABLES))baseline[k]=marks(data[k]);saveBase();}
+function loadBase(){
+ try{baseline=JSON.parse(localStorage.getItem(BASE_KEY+workspaceId)||'{}')||{};}catch(_){baseline={};}
+ // Safety: if local data was wiped, never treat that as "delete everything".
+ const now=local();for(const k of SYNC_KEYS)if(!now[k].length&&Object.keys(baseline[k]||{}).length>3)delete baseline[k];
+}
+// One cloud operation at a time, so an older download cannot undo a newer save.
+let chain=Promise.resolve();
+function serial(fn){const run=chain.then(fn);chain=run.catch(()=>{});return run;}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function status(s,type){const e=$('ddCloudStatus');if(e){e.textContent=s;e.dataset.type=type||'info';}}
@@ -18,7 +35,7 @@ function errorText(e){const parts=[e&&e.message,e&&e.details,e&&e.hint,e&&e.code
 function withTimeout(promise,label,ms=15000){let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+' timed out after '+Math.round(ms/1000)+' seconds')),ms);})]).finally(()=>clearTimeout(timer));}
 function yieldToUI(){return new Promise(resolve=>setTimeout(resolve,0));}
 async function ensure(){if(!cfg.url||!cfg.publishableKey||cfg.publishableKey===PLACEHOLDER)throw Error('Supabase URL/publishable key is missing.');if(!window.supabase?.createClient)throw Error('Supabase JS library did not load. Reload on a stable connection; no records were changed.');if(!client)client=window.supabase.createClient(cfg.url,cfg.publishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage}});return client;}
-async function findWorkspace(){const {data,error}=await client.from('dd_workspace_members').select('workspace_id,role').eq('user_id',user.id);if(error)throw error;if(!data?.length)throw Error('Signed-in account is not a member of a workspace.');if(data.length!==1)throw Error('Account has multiple workspace memberships; select the intended workspace before syncing.');workspaceId=data[0].workspace_id;return data[0];}
+async function findWorkspace(){const {data,error}=await client.from('dd_workspace_members').select('workspace_id,role').eq('user_id',user.id);if(error)throw error;if(!data?.length)throw Error('Signed-in account is not a member of a workspace.');if(data.length!==1)throw Error('Account has multiple workspace memberships; select the intended workspace before syncing.');workspaceId=data[0].workspace_id;loadBase();return data[0];}
 async function counts(){const out={};for(const [k,t] of Object.entries(TABLES)){const {count,error}=await withTimeout(client.from(t).select('id',{count:'exact',head:true}).eq('workspace_id',workspaceId),'Count records in '+t);if(error)throw error;out[k]=count||0;}return out;}
 function total(c){return Object.values(c).reduce((a,b)=>a+b,0);}
 async function diagnose(){if(busy||!client||!user||!workspaceId)return;setBusy(true);status('Running read-only browser/network diagnostics…','info');const results=[];try{
@@ -144,7 +161,7 @@ async function migrate(){
   }
   const waTable=TABLES.templates,waExisting=await fetchExistingIds(waTable);
   for(let i=0;i<wa.length;i++){const item=wa[i],id='whatsapp-template-'+idOf(item,'template',i);if(waExisting.has(id)){skipped++;continue;}const row={workspace_id:workspaceId,id,payload:{...item,_source:TEMPLATE_KEY},updated_at:new Date().toISOString(),updated_by:user.id};let ok=false,last=null;for(let a=1;a<=3;a++){try{const r=await client.from(waTable).insert(row).select('id').single();if(!r.error){ok=true;break;}last=r.error;}catch(e){last=e;}if(!ok&&a<3){const {data,error}=await client.from(waTable).select('id').eq('workspace_id',workspaceId).eq('id',id).maybeSingle().catch(()=>({data:null,error:true}));if(!error&&data){ok=true;break;}await new Promise(resolve=>setTimeout(resolve,600*a));}}if(!ok)throw new Error('Resume failed: WhatsApp template '+(i+1)+' of '+wa.length+'; '+errorText(last)+'; rerun Resume / reconcile safely.');waExisting.add(id);inserted++;}
-  const after=await counts();baseline=JSON.parse(JSON.stringify(local()));startSync();status('Reconciliation complete. Inserted '+inserted+' missing records; skipped '+skipped+' existing records. Cloud counts: '+JSON.stringify(after)+'. Local data remains unchanged.','success');alert('Reconciliation complete.\nInserted missing records: '+inserted+'\nSkipped existing records: '+skipped+'\nCloud counts: '+JSON.stringify(after)+'\nLocal data remains unchanged.');
+  const after=await counts();setBaseline(local());startSync();status('Reconciliation complete. Inserted '+inserted+' missing records; skipped '+skipped+' existing records. Cloud counts: '+JSON.stringify(after)+'. Local data remains unchanged.','success');alert('Reconciliation complete.\nInserted missing records: '+inserted+'\nSkipped existing records: '+skipped+'\nCloud counts: '+JSON.stringify(after)+'\nLocal data remains unchanged.');
  }catch(e){const msg=errorText(e);status('Reconciliation paused safely: '+msg+'. Existing cloud rows and local data were preserved. You can run Resume / reconcile again.','error');alert('Reconciliation paused safely:\n\n'+msg+'\n\nExisting cloud rows and local data were preserved. You can run Resume / reconcile again.');}finally{setBusy(false);}
 }
 async function syncLocalToCloud(){
@@ -174,8 +191,7 @@ async function syncLocalToCloud(){
    uploaded++;await yieldToUI();
   }
   const verified=await counts();
-  baseline=JSON.parse(JSON.stringify(snapshot));
-  baseline.templates=(await client.from(TABLES.templates).select('id,payload').eq('workspace_id',workspaceId)).data?.filter(r=>!(r.payload&&r.payload._source===TEMPLATE_KEY)).map(r=>r.payload)||[];
+  setBaseline(snapshot);
   startSync();
   status('Local-to-cloud sync complete. Uploaded/updated '+uploaded+' local records. Cloud counts: '+JSON.stringify(verified)+'. Real-time sync is active.','success');
   alert('Local data synced to cloud successfully.\n\nRecords uploaded/updated: '+uploaded+'\n\nCloud counts:\n'+Object.entries(verified).map(([k,v])=>k+': '+v).join('\n')+'\n\nCloud-only records were preserved. No records were deleted.');
@@ -185,8 +201,9 @@ async function syncLocalToCloud(){
  }finally{setBusy(false);}
 }
 async function inspect(){if(busy||!client||!user||!workspaceId)return;setBusy(true);try{const c=await counts();status('Connected. Cloud counts — '+Object.entries(c).map(([k,v])=>k+': '+v).join(' · ')+(syncing?' · Real-time sync listening':' · Real-time sync not started; import or load cloud first.'),'success');}catch(e){status('Cloud check failed: '+errorText(e),'error');}finally{setBusy(false);}}
-function mergeCloudRows(k,rows){
- const current=local(),arr=current[k]||[],byId=new Map(arr.map((x,i)=>[String(x?.id??'__missing_'+i),x]));
+function mergeCloudRows(current,k,rows){
+ const arr=current[k]||[],byId=new Map(arr.map((x,i)=>[String(x?.id??'__missing_'+i),x]));
+ const base=baseline[k]||{};
  const incoming=rows||[];
  const remoteIds=new Set(incoming.filter(r=>r&&r.payload&&typeof r.payload==='object').map(r=>String(r.payload.id??r.id)));
  for(const row of incoming){
@@ -194,18 +211,14 @@ function mergeCloudRows(k,rows){
   const id=String(payload.id??row.id);
   if(k==='shares'&&(current.activity||[]).some(a=>a&&a.type==='dd_share_deleted'&&String(a.shareId)===id))continue;
   const localRow=byId.get(id);
-  const baseRow=(baseline[k]||[]).find(x=>String(x?.id??'')===id);
-  // A row present in the previous cloud baseline but deliberately absent
-  // locally is a local deletion. Do not resurrect it during this pull; the
-  // push pass below will delete the matching cloud row.
-  if(baseRow&&!localRow)continue;
+  // Synced before but missing now means it was deleted here: do not bring it back.
+  if(base[id]&&!localRow)continue;
+  const dirty=!!localRow&&base[id]!==hash(localRow);
   let merged=payload;
   // Preserve locally dirty and local-only records until the pending push has
   // reached the cloud. This applies to products (dealStatus), contacts
   // (amazonProfileUrl), shares (history deletion/status), and activity.
-  if(localRow&&(!baseRow||JSON.stringify(localRow)!==JSON.stringify(baseRow))){
-   merged=localRow;
-  }
+  if(dirty)merged=localRow;
   if(k==='activity'&&localRow?.type==='dd_payment'&&payload.type==='dd_payment'&&localRow.payment&&payload.payment){
    const lp=localRow.payment,cp=payload.payment;
    // Payment state is monotonic: a stale Pending cloud snapshot must never
@@ -229,120 +242,124 @@ function mergeCloudRows(k,rows){
    } else {
     // Preserve a locally edited payment row while it differs from the last
     // cloud baseline; the normal push pass will publish that local edit.
-    const activityBase=(baseline[k]||[]).find(x=>String(x?.id??'')===id);
-    if(activityBase&&JSON.stringify(localRow)!==JSON.stringify(activityBase))merged=localRow;
+    if(dirty)merged=localRow;
    }
   }
-  byId.set(id,merged);
+  if(!localRow||stable(localRow)!==stable(merged))byId.set(id,merged);
  }
- // Apply cloud-side deletions on this device too. Remove a row only when its
- // local copy is unchanged from the last baseline; a concurrent local edit is
- // retained and will be pushed back rather than silently discarded.
- for(const oldRow of baseline[k]||[]){
-  const id=String(oldRow?.id??'');
-  if(!id||remoteIds.has(id))continue;
+ // Apply cloud-side deletions when the local copy has not been edited since.
+ for(const id of Object.keys(base)){
+  if(remoteIds.has(id))continue;
   const localRow=byId.get(id);
-  if(localRow&&JSON.stringify(localRow)===JSON.stringify(oldRow))byId.delete(id);
+  if(localRow&&hash(localRow)===base[id])byId.delete(id);
  }
  current[k]=Array.from(byId.values());
- syncing=true;try{localStorage.setItem(KEY,JSON.stringify(current));}finally{syncing=false;}
 }
-let pullInFlight=null;
-async function pullAll(){
- if(pullInFlight)return pullInFlight;
- pullInFlight=(async()=>{
- const cloudBaseline={contacts:[],products:[],shares:[],activity:[],templates:[]};
- for(const [k,t] of Object.entries(TABLES)){
-  const {data,error}=await withTimeout(client.from(t).select('id,payload,updated_at').eq('workspace_id',workspaceId),'Load '+t);
+// Read every row, 1000 at a time (the server never returns more in one request).
+async function fetchRows(k,t){
+ const all=[];
+ for(let from=0;;from+=1000){
+  const {data,error}=await withTimeout(client.from(t).select('id,payload,updated_at').eq('workspace_id',workspaceId).order('id').range(from,from+999),'Load '+t);
   if(error)throw error;
-  if(k==='templates'){
-   const wa=(data||[]).filter(r=>r.payload&&r.payload._source===TEMPLATE_KEY);
-   const appRows=(data||[]).filter(r=>!(r.payload&&r.payload._source===TEMPLATE_KEY));
-   const cleanWa=wa.map(r=>{const x={...r.payload};delete x._source;return x;});
-   if(wa.length){syncing=true;try{localStorage.setItem(TEMPLATE_KEY,JSON.stringify(cleanWa));}finally{syncing=false;}}
-   mergeCloudRows(k,appRows);
-   cloudBaseline[k]=appRows.map(r=>r.payload).filter(x=>x&&typeof x==='object');
-  } else {
-   mergeCloudRows(k,data||[]);
-   cloudBaseline[k]=(data||[]).map(r=>r.payload).filter(x=>x&&typeof x==='object');
-  }
+  all.push(...(data||[]));
+  if(!data||data.length<1000)return all;
  }
- // Share-history deletions are retained as small activity markers. Apply markers
- // after all tables have loaded because dd_activity is fetched after dd_shares.
- const mergedLocal=local();
- const deletedShareIds=new Set((mergedLocal.activity||[])
-  .filter(a=>a&&a.type==='dd_share_deleted'&&a.shareId!=null)
-  .map(a=>String(a.shareId)));
- if(deletedShareIds.size){
-  mergedLocal.shares=(mergedLocal.shares||[]).filter(s=>!deletedShareIds.has(String(s?.id??'')));
-  syncing=true;try{localStorage.setItem(KEY,JSON.stringify(mergedLocal));}finally{syncing=false;}
- }
- // Keep a cloud-only baseline so any local-only records are detected and uploaded
- // after sync starts, instead of being silently treated as already synchronized.
- baseline=cloudBaseline;
- window.dispatchEvent(new CustomEvent('deal-dhamaka-data-updated'));
- if(syncing)schedulePush();
- })();
- try{return await pullInFlight;}finally{pullInFlight=null;}
 }
-async function pushChanges(){
+let pullQueued=null;
+function pullAll(){
+ if(pullQueued)return pullQueued;
+ pullQueued=serial(async()=>{
+  pullQueued=null;
+  const entries=Object.entries(TABLES);
+  const results=await Promise.all(entries.map(([k,t])=>fetchRows(k,t)));
+  // No awaits below: the app cannot save halfway through the merge.
+  const current=local(),before=stable(current);
+  const cloud={};let changed=false;
+  entries.forEach(([k],n)=>{
+   let rows=results[n];
+   if(k==='templates'){
+    const wa=rows.filter(r=>r.payload&&r.payload._source===TEMPLATE_KEY);
+    rows=rows.filter(r=>!(r.payload&&r.payload._source===TEMPLATE_KEY));
+    const cleanWa=wa.map(r=>{const x={...r.payload};delete x._source;return x;});
+    const mine=waTemplates(),waBase=baseline.wa||{};
+    const unsent=mine.some(x=>waBase[String(x?.id)]!==hash(x));
+    const sorted=a=>stable(a.map(x=>stable(x)).sort());
+    if(wa.length&&!(unsent&&mine.length)&&sorted(cleanWa)!==sorted(mine)){
+     originalSet.call(localStorage,TEMPLATE_KEY,JSON.stringify(cleanWa));changed=true;
+    }
+    baseline.wa=marks(cleanWa);
+   }
+   mergeCloudRows(current,k,rows);
+   cloud[k]=rows.map(r=>r.payload).filter(x=>x&&typeof x==='object');
+  });
+  // Share-history deletion markers are applied after all tables are merged.
+  const gone=new Set((current.activity||[]).filter(a=>a&&a.type==='dd_share_deleted'&&a.shareId!=null).map(a=>String(a.shareId)));
+  if(gone.size)current.shares=(current.shares||[]).filter(x=>!gone.has(String(x?.id??'')));
+  if(stable(current)!==before){originalSet.call(localStorage,KEY,JSON.stringify(current));changed=true;}
+  setBaseline(cloud);
+  // Redraw the screen only when something actually changed.
+  if(changed)window.dispatchEvent(new CustomEvent('deal-dhamaka-data-updated'));
+  if(syncing)schedulePush();
+ });
+ return pullQueued;
+}
+function chunks(a,n){const out=[];for(let i=0;i<a.length;i+=n)out.push(a.slice(i,i+n));return out;}
+function pushChanges(){return serial(async()=>{
  if(!syncing||!client||!workspaceId||!user)return;
  const now=local();
- const deletionKeys=['contacts','products','shares','activity'];
+ const put=async(table,rows,label)=>{
+  const {error}=await withTimeout(client.from(table).upsert(rows.map(r=>({workspace_id:workspaceId,id:r.id,payload:r.payload,updated_at:new Date().toISOString(),updated_by:user.id})),{onConflict:'workspace_id,id'}),'Upload '+label);
+  if(error)throw new Error('Could not sync '+label+': '+errorText(error));
+ };
+ // Deletions go first, so closing the app quickly cannot bring a record back.
+ for(const k of SYNC_KEYS){
+  const ids=new Set((now[k]||[]).map(r=>String(r?.id??'')));
+  const gone=Object.keys(baseline[k]||{}).filter(id=>!ids.has(id));
+  for(const part of chunks(gone,100)){
+   const {error}=await withTimeout(client.from(TABLES[k]).delete().eq('workspace_id',workspaceId).in('id',part),'Delete removed '+k);
+   if(error)throw new Error('Could not sync deletion from '+k+': '+errorText(error));
+   part.forEach(id=>delete baseline[k][id]);saveBase();
+  }
+ }
+ // Then upload only new or edited records, in batches.
  for(const k of Object.keys(TABLES)){
-  const table=TABLES[k];
-  const oldRows=baseline[k]||[];
-  const old=new Map(oldRows.map((r,i)=>[String(r?.id??'__missing_'+i),JSON.stringify(r)]));
-  const currentIds=new Set((now[k]||[]).map(r=>String(r?.id??'')).filter(Boolean));
-  for(let i=0;i<(now[k]||[]).length;i++){
-   const r=now[k][i],id=String(r?.id??'');
-   if(!id)continue;
-   if(old.get(id)!==JSON.stringify(r))await upsertOne(k,r,i);
-  }
-  // Propagate deliberate local deletions. Only the four app-data collections
-  // are authoritative here; WhatsApp templates use their separate storage key.
-  if(deletionKeys.includes(k)){
-   for(const oldRow of oldRows){
-    const id=String(oldRow?.id??'');
-    if(!id||currentIds.has(id))continue;
-    const result=await withTimeout(
-     client.from(table).delete().eq('workspace_id',workspaceId).eq('id',id),
-     'Delete removed '+k+' record '+id
-    );
-    if(result.error)throw new Error('Could not sync deletion from '+k+' (record '+id+'): '+errorText(result.error));
-   }
+  const base=baseline[k]||(baseline[k]={});
+  const dirty=(now[k]||[]).filter(r=>r&&r.id!=null&&String(r.id)&&base[String(r.id)]!==hash(r));
+  for(const part of chunks(dirty,100)){
+   await put(TABLES[k],part.map(r=>({id:String(r.id),payload:r})),k);
+   part.forEach(r=>{base[String(r.id)]=hash(r);});saveBase();
   }
  }
- for(const [i,item] of waTemplates().entries()){
-  const id='whatsapp-template-'+idOf(item,'template',i);
-  const {error}=await client.from(TABLES.templates).upsert({
-   workspace_id:workspaceId,id,payload:{...item,_source:TEMPLATE_KEY},
-   updated_at:new Date().toISOString(),updated_by:user.id
-  },{onConflict:'workspace_id,id'});
-  if(error)throw new Error('WhatsApp template sync failed: '+errorText(error));
+ const waBase=baseline.wa||(baseline.wa={});
+ const wa=waTemplates().map((item,i)=>({item,id:idOf(item,'template',i)})).filter(x=>waBase[x.id]!==hash(x.item));
+ if(wa.length){
+  await put(TABLES.templates,wa.map(x=>({id:'whatsapp-template-'+x.id,payload:{...x.item,_source:TEMPLATE_KEY}})),'WhatsApp templates');
+  wa.forEach(x=>{waBase[x.id]=hash(x.item);});saveBase();
  }
- baseline=JSON.parse(JSON.stringify(now));
-}
-let pushTimer=null;function schedulePush(){if(!syncing||busy)return;clearTimeout(pushTimer);pushTimer=setTimeout(()=>pushChanges().catch(e=>status('Sync write failed: '+errorText(e)+'. Local changes remain on this device.','error')),700);}
-let syncPollTimer=null,pollInFlight=false;
+});}
+let pushTimer=null;function schedulePush(){if(!syncing||busy)return;clearTimeout(pushTimer);pushTimer=setTimeout(()=>pushChanges().catch(e=>status('Sync write failed: '+errorText(e)+'. Local changes remain on this device.','error')),300);}
+let syncPollTimer=null,pollInFlight=false,realtimeTimer=null;
 async function pollSharedCloud(){
  if(!syncing||!client||!workspaceId||!user||busy||pollInFlight||document.visibilityState==='hidden')return;
  pollInFlight=true;
- try{await pullAll();await pushChanges();}
+ try{await pushChanges();await pullAll();}
  catch(e){status('Cloud sync check failed: '+errorText(e)+'. Local records remain saved on this device.','error');}
  finally{pollInFlight=false;}
 }
+// Many row events arrive together; download once for the whole burst.
+function onRealtime(){clearTimeout(realtimeTimer);realtimeTimer=setTimeout(()=>{if(syncing&&!busy)pullAll().catch(e=>status('Realtime refresh failed: '+errorText(e),'error'));},600);}
+function onVisibility(){if(document.visibilityState==='visible')pollSharedCloud();else if(syncing&&!busy){clearTimeout(pushTimer);pushChanges().catch(()=>{});}}
 function startSync(){
  if(!client||!workspaceId||!user)return;
  syncing=true;
  if(!channel){
   channel=client.channel('deal-dhamaka-workspace-'+workspaceId);
-  for(const t of Object.values(TABLES))channel.on('postgres_changes',{event:'*',schema:'public',table:t,filter:'workspace_id=eq.'+workspaceId},async()=>{try{await pullAll();schedulePush();}catch(e){status('Realtime refresh failed: '+errorText(e),'error');}});
+  for(const t of Object.values(TABLES))channel.on('postgres_changes',{event:'*',schema:'public',table:t,filter:'workspace_id=eq.'+workspaceId},onRealtime);
   channel.subscribe(s=>{if(s==='SUBSCRIBED')status('Realtime sync connected. Cloud polling fallback is also active.','success');else if(s==='CHANNEL_ERROR'||s==='TIMED_OUT')status('Realtime subscription '+s+'. Automatic cloud polling remains active; verify Supabase Realtime publication and RLS.','error');});
  }
- if(!syncPollTimer)syncPollTimer=setInterval(pollSharedCloud,12000);
+ if(!syncPollTimer)syncPollTimer=setInterval(pollSharedCloud,30000);
  window.addEventListener('focus',pollSharedCloud);
- document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')pollSharedCloud();});
+ document.addEventListener('visibilitychange',onVisibility);
 }
 async function clearCloudAndPublishLocal(){
  if(busy||!client||!user||!workspaceId)return;
@@ -387,8 +404,7 @@ async function clearCloudAndPublishLocal(){
   const verified=await counts();
   const expected={contacts:localCounts.contacts,products:localCounts.products,shares:localCounts.shares,activity:localCounts.activity,templates:localCounts.templates};
   if(Object.keys(expected).some(k=>verified[k]!==expected[k]))throw new Error('Upload verification mismatch. Expected '+JSON.stringify(expected)+'; cloud now has '+JSON.stringify(verified)+'. Local data remains preserved. Do not load cloud data until reviewed.');
-  baseline=JSON.parse(JSON.stringify(snapshot));
-  baseline.templates=(await client.from(TABLES.templates).select('id,payload').eq('workspace_id',workspaceId)).data?.filter(r=>!(r.payload&&r.payload._source===TEMPLATE_KEY)).map(r=>r.payload)||[];
+  setBaseline(snapshot);
   startSync();
   window.dispatchEvent(new CustomEvent('deal-dhamaka-data-updated'));
   status('Complete: old cloud data deleted; only this device’s local data is now in the cloud. Verified counts — '+Object.entries(verified).map(([k,v])=>k+': '+v).join(' · ')+'. Real-time sync is active.','success');

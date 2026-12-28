@@ -85,4 +85,6 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-go]');if(!
 function tick(){if(document.hidden)return;const d=data(),pay=(d.activity||[]).filter(a=>a&&a.type==='dd_payment'&&a.payment).map(a=>a.payment);
   home(d,pay);finance(pay);orders(d);lists(d);share();}
 tick();setInterval(tick,1000);
+// Add avatars and meters as soon as the list redraws, so card heights do not shift later.
+if($('contactsList'))new MutationObserver(()=>lists(data())).observe($('contactsList'),{childList:true});
 })();
