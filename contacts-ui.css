@@ -1,0 +1,15 @@
+#contactsList .contact-list-item{position:relative;cursor:pointer}
+#contactsList .contact-list-item .contact-main{position:relative;padding-left:58px;padding-right:62px;min-height:52px}
+#contactsList .contact-list-item .avatar{position:absolute;left:0;top:0;width:46px;height:46px;margin:0}
+#contactsList .contact-list-item h3{margin:0 0 4px}
+#contactsList .contact-list-item p{margin:2px 0}
+#contactsList .dd-chat{position:absolute;right:0;top:4px;min-height:44px;padding:0 12px;display:flex;align-items:center;border-radius:12px;background:#14463f;color:#7df0d8;font-weight:700;text-decoration:none}
+#contactsList .item:not(.open) :is(.amazon-profile-actions,.amazon-profile-missing,.contact-actions,.contact-product-stats,.meter,.contact-main p:first-of-type){display:none!important}
+#contactsList .item.open .contact-main{padding-right:0;padding-left:0;padding-top:58px}
+#ddFab{position:fixed;right:18px;bottom:calc(112px + env(safe-area-inset-bottom,0px));width:56px;height:56px;border-radius:50%;border:0;background:#ffb020;color:#0b1020;font-size:28px;z-index:900;box-shadow:0 6px 18px #0008}
+#ddFind{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 12px;background:#0b1020;z-index:1000;box-shadow:0 10px 30px #000a}
+#ddFind .row{display:flex;gap:8px}
+#ddFind input{flex:1;font-size:16px;margin:0}
+#ddFind .out{max-height:42vh;overflow:auto;margin-top:8px}
+#ddFind .out button{display:block;width:100%;text-align:left;margin-top:6px;padding:12px;border-radius:12px;border:1px solid #2b375c;background:#151c30;color:#eef2ff;font-size:15px}
+#ddFab[hidden]{display:none}

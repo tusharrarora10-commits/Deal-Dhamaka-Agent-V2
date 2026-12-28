@@ -1,7 +1,7 @@
 /* Deal Dhamaka Agent V2 — conservative offline cache.
    Dashboard visuals only; preserve app storage and all existing workflows.
    Do not delete unrelated caches on this origin during activation. */
-const CACHE = 'deal-dhamaka-v31-contact-sync-scroll-fix-20261228';
+const CACHE = 'deal-dhamaka-v32-compact-contacts-search-20261229';
 
 const ASSETS = [
   './',
@@ -28,7 +28,7 @@ const ASSETS = [
   './advanced.js',
   './ios.js',
   './screens.js',
-  './person.js',
+  './person.js', './contacts-ui.js', './contacts-ui.css',
   './person.css',
   './screens.css',
   './ios.css',
